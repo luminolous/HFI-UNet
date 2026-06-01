@@ -1,10 +1,9 @@
-# HFI-UNet: Hessian-Guided Feature Injection U-Net
+# Hessian-Guided Feature Injection U-Net for Enhanced Nucleus Segmentation in Histopathology Images
 
 > Nucleus instance segmentation in H&E histopathology images using Hessian-derived Morse critical points as structured geometric input features.
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-orange)
-![Tests](https://img.shields.io/badge/tests-175%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
