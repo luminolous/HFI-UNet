@@ -1,2 +1,60 @@
-data/MoNuSeg 2018 Training Data
-data/MoNuSegTestData
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+.pytest_cache
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Dataset
+
+
+# Outputs (generated, not tracked)
+outputs/
+
+# Scripts
+scripts/
+
+# Test Program
+tests/
+run_smoke_tests.py
+
+# Model weights
+*.pth
+*.pt
+*.ckpt
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env
+*.env
+
+# Temporary
+tmp/
+temp/
+
+# AGENTS
+AGENTS

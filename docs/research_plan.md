@@ -1,9 +1,5 @@
 # Hessian-Guided Feature Injection U-Net for Enhanced Nucleus Instance Segmentation in Histopathology Images
 
-> Dokumen Rencana Riset Lengkap
-> Domain: Digital Image Processing / Biomedical Image Analysis
-> Target Publikasi: Jurnal Internasional Terindeks (Q2/Q3)
-
 ---
 
 ## Daftar Isi
@@ -456,12 +452,10 @@ Titik saddle pada permukaan intensitas citra terjadi tepat di mana dua nucleus y
 Ch4(x,y) = lambda_1(x,y) * lambda_2(x,y) = det(H)
 ```
 
-Nilai ini mengkodekan karakter topologis setiap piksel. Karena det(H) = λ₁·λ₂, tanda determinan mencerminkan hubungan tanda antar eigenvalue:
-
-- `det(H) > 0` DAN `trace(H) < 0` (λ₁ < 0, λ₂ < 0): curvature negatif ke **semua** arah → **local maximum** → interior nucleus
-- `det(H) > 0` DAN `trace(H) > 0` (λ₁ > 0, λ₂ > 0): curvature positif ke **semua** arah → **local minimum** → background region
-- `det(H) < 0` (λ₁ dan λ₂ berlawanan tanda): curvature naik di satu arah, turun di arah lain → **saddle point** → batas antar nucleus yang touching
-- `det(H) ≈ 0`: inflection point atau flat region → edge yang lemah atau background homogen
+Nilai ini mengkodekan karakter topologis setiap piksel:
+- Nilai positif besar: curvature kuat ke satu arah (blob interior yang kuat)
+- Nilai negatif: saddle region (batas antar nucleus)
+- Nilai mendekati nol: flat region atau edge yang lemah
 
 Channel ini kemudian dinormalisasi menggunakan sigmoid function untuk menjaga nilai dalam range yang stabil.
 
@@ -473,7 +467,7 @@ Hubungan antara curvature level set dan Hessian digunakan untuk membuat aproksim
 kappa(x,y) = (lambda_1 + lambda_2) / 2  (mean curvature)
 ```
 
-SDF approximation dibangun dengan asumsi bahwa mean curvature berkorelasi negatif dengan jarak dari boundary. Pada interior nucleus, κ bernilai negatif (permukaan intensitas cekung ke bawah), sehingga `sdf_approx = -tanh(κ · scale) = -tanh(negatif) = positif`. Dengan demikian, area interior nucleus mendapat **nilai SDF positif besar**, area boundary mendapat nilai mendekati nol, dan area background mendapat nilai mendekati nol atau sedikit negatif. Konvensi tanda ini konsisten dengan GT SDF generation yang menggunakan `dist_inside - dist_outside` (positif di dalam nucleus).
+SDF approximation dibangun dengan asumsi bahwa mean curvature berkorelasi negatif dengan jarak dari boundary. Area dengan curvature besar negatif (interior nucleus yang kuat) mendapat nilai SDF negatif besar, sementara area flat mendapat nilai mendekati nol.
 
 ```python
 def compute_sdf_approximation(lambda1, lambda2):
@@ -488,10 +482,10 @@ Channel ini berfungsi sebagai "initial guess" yang diinformasikan secara geometr
 #### Channel 6: Eigenvalue Ratio (Blobiness Measure)
 
 ```
-Ch6(x,y) = min(|lambda_1|, |lambda_2|) / (max(|lambda_1|, |lambda_2|) + epsilon)
+Ch6(x,y) = |lambda_1| / (|lambda_1| + |lambda_2| + epsilon)
 ```
 
-Nilai channel ini mendekati **1.0** untuk struktur isotropic (lingkaran sempurna, cocok dengan bentuk nucleus ideal — ketika |λ₁| ≈ |λ₂|) dan mendekati **0** untuk struktur elongated atau anisotropic (pembuluh darah, serat jaringan — ketika salah satu eigenvalue mendominasi). Formula ini konsisten dengan Frangi vesselness filter yang telah dikutip dalam penelitian ini (Frangi et al., 1998). Channel ini membantu network membedakan nucleus dari struktur non-nuclear yang mungkin memiliki intensitas serupa.
+Nilai channel ini mendekati 0.5 untuk struktur isotropic (lingkaran sempurna, cocok dengan bentuk nucleus ideal) dan mendekati 0 atau 1 untuk struktur elongated (pembuluh darah, serat jaringan). Channel ini membantu network membedakan nucleus dari struktur non-nuclear yang mungkin memiliki intensitas serupa.
 
 #### Normalisasi dan Concatenation
 
@@ -590,27 +584,22 @@ gamma = 0.2  (Boundary-Aware Loss)
 Setelah network menghasilkan SDF map, proses berikut diterapkan untuk mendapatkan instance segmentation:
 
 **Langkah 1: Threshold SDF untuk Mendapatkan Semantic Mask**
-
-Dengan konvensi positif di dalam yang digunakan secara konsisten (GT SDF = `dist_inside - dist_outside`), piksel nucleus memiliki SDF positif:
-```python
-semantic_mask = (SDF_pred > 0).astype(np.uint8)
+```
+semantic_mask = (SDF_pred < 0).astype(np.uint8)
 ```
 
 **Langkah 2: Identifikasi Instance Seeds**
-
-Local maxima dari SDF (yang berkorelasi dengan centroid nucleus, karena nilai SDF paling tinggi di pusat nucleus) diidentifikasi sebagai seeds untuk watershed:
+Local minima dari SDF (yang berkorelasi dengan centroid nucleus) diidentifikasi sebagai seeds untuk watershed:
 ```python
 from skimage.feature import peak_local_max
-seeds = peak_local_max(SDF_pred, min_distance=5, threshold_abs=0.3)
+seeds = peak_local_max(-SDF_pred, min_distance=5, threshold_abs=0.3)
 ```
 
 **Langkah 3: Marker-based Watershed**
-
-Watershed dijalankan pada lanskap `-SDF_pred` (dinegasi) sehingga centroid nucleus menjadi titik terendah (lembah) dan watershed dapat memisahkan instance dengan benar dari titik-titik tersebut ke arah luar:
 ```python
 from skimage.segmentation import watershed
 markers = label(seeds)
-instance_map = watershed(-SDF_pred, markers, mask=semantic_mask)
+instance_map = watershed(SDF_pred, markers, mask=semantic_mask)
 ```
 
 **Langkah 4: Post-processing Cleaning**
@@ -887,5 +876,3 @@ Referensi-referensi berikut merupakan fondasi teoritis dan empiris yang paling r
 - Sudre, C. H., et al. (2017). Generalised Dice overlap as a deep learning loss function for highly unbalanced segmentations. *DLMIA 2017*.
 
 ---
-
-*Dokumen ini merupakan rencana riset yang bersifat hidup dan dapat diperbarui seiring dengan perkembangan penelitian. Versi terakhir diperbarui sesuai diskusi terbaru.*

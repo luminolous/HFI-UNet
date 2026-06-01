@@ -1,0 +1,14 @@
+# Experiment 2: Data Efficiency Study
+# Overrides default.yaml for data efficiency experiment.
+# Answers RQ2: Does Hessian prior improve data efficiency?
+# data_fraction is set per run (0.25, 0.50, 0.75, 1.00).
+
+training:
+  max_epochs: 200
+  early_stopping_patience: 20
+  batch_size: 8
+  seed: 42
+
+# Override in notebook with specific fraction
+# data:
+#   data_fraction: 0.25

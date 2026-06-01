@@ -1,0 +1,9 @@
+# Experiment 1: Ablation Study (Architecture and Channel Ablation)
+# Overrides default.yaml for ablation experiment settings.
+# Answers RQ1: Does Hessian injection significantly improve performance?
+
+training:
+  max_epochs: 200
+  early_stopping_patience: 20
+  batch_size: 8
+  seed: 42

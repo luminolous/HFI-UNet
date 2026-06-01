@@ -1,0 +1,16 @@
+# Experiment 3: Loss Function Ablation
+# Overrides default.yaml for loss component ablation.
+# Answers RQ3: What does each loss component contribute?
+# loss weights are overridden per run in the notebook.
+
+training:
+  max_epochs: 200
+  early_stopping_patience: 20
+  batch_size: 8
+  seed: 42
+
+# Example override for "Dice only" run:
+# loss:
+#   dice_weight: 1.0
+#   sdf_weight: 0.0
+#   boundary_weight: 0.0
