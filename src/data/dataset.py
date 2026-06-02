@@ -1,13 +1,16 @@
 """CryoNuSeg dataset class for nucleus instance segmentation."""
 
 import os
-from typing import Callable, Dict, Optional
+from typing import Callable, Dict, List, Optional
 
 import numpy as np
 import torch
 from torch.utils.data import Dataset
 
 __all__ = ["CryoNuSegDataset"]
+
+# All 6 channel indices, used as the default when no selection is specified
+_ALL_CHANNELS = list(range(6))
 
 
 class CryoNuSegDataset(Dataset):
@@ -17,8 +20,17 @@ class CryoNuSegDataset(Dataset):
     and instance masks from data/processed/. Set synthetic_mode=True to
     generate random tensors for smoke testing without real data.
 
+    The 'channels' parameter controls which of the 6 Hessian channels are
+    returned. Indices map to:
+        0 = Original H&E
+        1 = Local Maxima Map
+        2 = Saddle Point Map
+        3 = Hessian Determinant
+        4 = SDF Approximation
+        5 = Eigenvalue Ratio
+
     Returns per-sample dicts with keys:
-        "image": (6, H, W) float32 tensor - 6-channel Hessian input.
+        "image": (C, H, W) float32 tensor where C = len(channels).
         "semantic_mask": (1, H, W) float32 tensor - binary nucleus mask.
         "sdf": (1, H, W) float32 tensor - signed distance function.
         "boundary": (1, H, W) float32 tensor - boundary probability map.
@@ -28,11 +40,14 @@ class CryoNuSegDataset(Dataset):
         root: Repository root directory containing data/ and configs/.
         split: Dataset split, either "train" or "test".
         config: Configuration dictionary (from get_config()).
+        channels: List of channel indices to return. Defaults to all 6.
         transform: Optional callable applied to the sample dict.
         synthetic_mode: If True, generates random data for testing.
                         Ignores root and split.
         synthetic_size: Spatial size of synthetic patches (H=W).
         synthetic_count: Number of synthetic samples to generate.
+        data_fraction: Fraction of training samples to use (0.0, 1.0].
+                       Only applied to the "train" split.
     """
 
     SPLIT_FILES = {
@@ -45,23 +60,31 @@ class CryoNuSegDataset(Dataset):
         root: str,
         split: str,
         config: dict,
+        channels: Optional[List[int]] = None,
         transform: Optional[Callable] = None,
         synthetic_mode: bool = False,
         synthetic_size: int = 64,
         synthetic_count: int = 8,
+        data_fraction: float = 1.0,
     ) -> None:
         super().__init__()
         self.root = root
         self.split = split
         self.config = config
+        self.channels = channels if channels is not None else _ALL_CHANNELS
         self.transform = transform
         self.synthetic_mode = synthetic_mode
         self.synthetic_size = synthetic_size
         self.synthetic_count = synthetic_count
+        self.data_fraction = max(0.0, min(1.0, data_fraction))
 
         if not synthetic_mode:
             self._validate_data_dir()
-            self.sample_ids = self._load_split_ids()
+            all_ids = self._load_split_ids()
+            if split == "train" and self.data_fraction < 1.0:
+                n = max(1, int(len(all_ids) * self.data_fraction))
+                all_ids = all_ids[:n]
+            self.sample_ids = all_ids
         else:
             self.sample_ids = list(range(synthetic_count))
 
@@ -114,12 +137,15 @@ class CryoNuSegDataset(Dataset):
         """Create a random synthetic sample for smoke testing.
 
         Returns:
-            Dict of tensors with realistic shapes and value ranges.
+            Dict of tensors. Image shape is (len(channels), H, W).
         """
         rng = np.random.default_rng()
         h = w = self.synthetic_size
 
-        image = rng.random((6, h, w)).astype(np.float32)
+        # Generate all 6 channels then select the requested subset
+        image_full = rng.random((6, h, w)).astype(np.float32)
+        image = image_full[self.channels]
+
         semantic_mask = (rng.random((1, h, w)) > 0.5).astype(np.float32)
         sdf = (rng.random((1, h, w)).astype(np.float32) * 2.0 - 1.0)
         boundary = (rng.random((1, h, w)) > 0.8).astype(np.float32)
@@ -158,7 +184,10 @@ class CryoNuSegDataset(Dataset):
         semantic_mask = (instance_mask > 0).astype(np.float32)
 
         if image.ndim == 3 and image.shape[-1] == 6:
-            image = image.transpose(2, 0, 1)
+            image = image.transpose(2, 0, 1)   # HWC -> CHW
+
+        # Select only the requested channels
+        image = image[self.channels]
 
         sample = {
             "image": torch.from_numpy(image.astype(np.float32)),

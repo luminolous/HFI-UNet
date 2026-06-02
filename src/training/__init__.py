@@ -1,5 +1,12 @@
-"""Training module: trainer, callbacks, and learning rate scheduler."""
+"""Training module: trainer, callbacks, scheduler, and pipeline factory."""
 
+from src.training.train_pipeline import (
+    build_dataloaders,
+    build_loss,
+    build_model,
+    build_optimizer,
+    run_training,
+)
 from src.training.callbacks import (
     Callback,
     EarlyStopping,
@@ -20,6 +27,12 @@ from src.training.trainer import (
 )
 
 __all__ = [
+    # pipeline factory (high-level entry point)
+    "run_training",
+    "build_dataloaders",
+    "build_model",
+    "build_loss",
+    "build_optimizer",
     # low-level training functions
     "train_one_step",
     "validate_one_step",

@@ -1,14 +1,28 @@
 # Experiment 2: Data Efficiency Study
-# Overrides default.yaml for data efficiency experiment.
 # Answers RQ2: Does Hessian prior improve data efficiency?
-# data_fraction is set per run (0.25, 0.50, 0.75, 1.00).
+#
+# Run via:
+#   bash scripts/run_experiment2.sh
+#
+# Or for a single data fraction:
+#   python train.py --config configs/experiment_2_data_efficiency.yaml --data-fraction 0.25
+#
+# data_fraction controls what percentage of the training set is used:
+#   0.25 = 6 images, 0.50 = 12 images, 0.75 = 18 images, 1.00 = 24 images
+#
+# The bash script runs both the baseline (channels: [0]) and the proposed
+# method (channels: [0,1,2,3,4,5]) at each fraction for comparison.
+
+model:
+  type: "multihead"
+  channels: [0, 1, 2, 3, 4, 5]
+
+data:
+  # Fraction of training data to use. Overridden per run by the bash script.
+  data_fraction: 1.0
 
 training:
   max_epochs: 200
   early_stopping_patience: 20
   batch_size: 8
   seed: 42
-
-# Override in notebook with specific fraction
-# data:
-#   data_fraction: 0.25

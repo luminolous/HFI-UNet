@@ -1,6 +1,26 @@
-# Experiment 1: Ablation Study (Architecture and Channel Ablation)
-# Overrides default.yaml for ablation experiment settings.
-# Answers RQ1: Does Hessian injection significantly improve performance?
+# Experiment 1: Channel and Architecture Ablation Study
+# Answers RQ1: Does Hessian feature injection significantly improve performance?
+#
+# Run via:
+#   bash scripts/run_experiment1.sh
+#
+# Or for a single configuration:
+#   python train.py --config configs/experiment_1_ablation.yaml --channels 0,1,2
+#
+# Channel index reference:
+#   0 = Original H&E
+#   1 = Local Maxima Map
+#   2 = Saddle Point Map   <-- most novel
+#   3 = Hessian Determinant
+#   4 = SDF Approximation
+#   5 = Eigenvalue Ratio
+#
+# The bash script will automatically iterate over all channel combinations.
+# To run a single ablation variant, override channels from the CLI.
+
+model:
+  type: "multihead"
+  channels: [0, 1, 2, 3, 4, 5]  # default: all 6 channels (proposed)
 
 training:
   max_epochs: 200

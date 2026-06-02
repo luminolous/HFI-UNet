@@ -22,7 +22,7 @@ ENV/
 outputs/
 
 # Scripts
-scripts/
+scripts/generate_notebooks.py
 
 # Test Program
 tests/

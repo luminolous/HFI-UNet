@@ -66,8 +66,13 @@ augmentation:
     hue_sat_prob: 0.4
 
 model:
-  # Number of input channels (6 for proposed, 1 or 3 for baselines)
-  in_channels: 6
+  # Model architecture: "multihead" (proposed) or "base" (baseline)
+  type: "multihead"
+  # Which channels to use from the 6-channel Hessian tensor.
+  # Indices: 0=Original H&E, 1=Local Maxima, 2=Saddle Points,
+  #          3=Hessian Det, 4=SDF Approx, 5=Eigenvalue Ratio
+  # in_channels is computed automatically as len(channels).
+  channels: [0, 1, 2, 3, 4, 5]
   # Base number of filters in encoder
   base_filters: 64
   # Number of encoder/decoder levels
