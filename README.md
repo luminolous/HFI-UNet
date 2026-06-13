@@ -139,105 +139,105 @@ data/
 
 ## Quickstart
 
-Mulai dengan notebook visualisasi channel. Notebook ini membangun tensor 6-channel dari satu gambar dan menampilkan setiap channel sehingga Anda dapat memverifikasi bahwa saddle point map terlihat bermakna sebelum menjalankan preprocessing penuh.
+Start with the channel visualization notebook. It builds the 6-channel tensor from a single image and displays each channel so you can verify that the saddle point map looks meaningful before running full preprocessing.
 
 ```bash
 jupyter notebook notebooks/01_visualize_channels.ipynb
 ```
 
-Jika data belum tersedia, notebook menggunakan gambar sintetis dua-blob sehingga pipeline tetap bisa diperiksa.
+If no dataset is available, the notebook falls back to a synthetic two-blob image so the pipeline can still be inspected.
 
 ---
 
-## Verifikasi Pipeline (Smoke Test)
+## Pipeline Verification (Smoke Test)
 
-Sebelum menjalankan eksperimen dengan data nyata, verifikasi bahwa seluruh pipeline berjalan tanpa error menggunakan data sintetis:
+Before running experiments on real data, verify that the entire pipeline runs without errors using synthetic data:
 
 ```bash
 python run.py --smoke-test
 ```
 
-Smoke test selesai dalam sekitar 10 detik dan menghasilkan artefak lengkap di `outputs/smoke_test/`.
+The smoke test completes in about 10 seconds and produces a full set of output artefacts under `outputs/smoke_test/`.
 
 ---
 
-## Menjalankan Eksperimen
+## Running Experiments
 
-Terdapat **4 eksperimen** yang menjawab pertanyaan riset berbeda. Setiap eksperimen dijalankan dengan satu perintah bash — runner otomatis melatih semua varian × 5 seed dan menyimpan ringkasan mean ± std.
+There are **4 experiments**, each answering a different research question. Each experiment is launched with a single bash command. The runner automatically trains all variants across 5 seeds and saves a mean ± std summary.
 
-### Langkah Persiapan (lakukan sekali)
+### Preparation (do once)
 
 ```bash
-# 1. Aktifkan virtual environment
+# 1. Activate the virtual environment
 .venv\Scripts\activate       # Windows
 source .venv/bin/activate    # Linux / macOS
 
-# 2. Pastikan dataset sudah tersedia di data/raw/cryonuseg/
+# 2. Ensure the dataset is available at data/raw/cryonuseg/
 
-# 3. Jalankan preprocessing (buka dan jalankan semua cell)
+# 3. Run preprocessing (open and execute all cells)
 jupyter notebook notebooks/02_preprocess_dataset.ipynb
 ```
 
 ---
 
-### Eksperimen 1 - Architecture Ablation (RQ1)
+### Experiment 1 - Architecture Ablation (RQ1)
 
-**Pertanyaan:** Apakah injeksi fitur Hessian secara signifikan meningkatkan akurasi segmentasi?
+**Question:** Does injecting Hessian features as a multi-channel input significantly improve segmentation accuracy?
 
-**Isi:** 4 arsitektur (baseline grayscale, baseline RGB, baseline SDF, proposed 6ch) × 5 seed
+**Contents:** 4 architectures (grayscale baseline, RGB baseline, SDF baseline, proposed 6ch) x 5 seeds
 
 ```bash
 bash scripts/run_experiment1.sh
 ```
 
-| Konfigurasi | Input | Loss |
-|-------------|-------|------|
+| Configuration | Input | Loss |
+|---|---|---|
 | `baseline1_unet_gray_dice` | Grayscale | Dice |
 | `baseline2_unet_rgb_dice` | RGB 3ch | Dice |
 | `baseline3_unet_sdf` | Grayscale | Dice + SDF |
-| `proposed_6ch_full` | **6 channel Hessian** | Dice + SDF + Boundary |
+| `proposed_6ch_full` | **6-channel Hessian** | Dice + SDF + Boundary |
 
 - **Config:** `configs/experiment_1_architecture.yaml`
 - **Output:** `outputs/exp1_architecture/`
-- **Notebook hasil:** `notebooks/05_experiment_1_architecture.ipynb`
-- **Estimasi waktu:** CPU ~8-12 jam | GPU ~1-2 jam
+- **Results notebook:** `notebooks/05_experiment_1_architecture.ipynb`
+- **Estimated time:** CPU ~8-12 h | GPU ~1-2 h
 
 ---
 
-### Eksperimen 2 - Data Efficiency (RQ2)
+### Experiment 2 - Data Efficiency (RQ2)
 
-**Pertanyaan:** Apakah geometric prior mengurangi kebutuhan data pelatihan?
+**Question:** Does the geometric prior reduce the amount of labeled training data needed to reach a given performance level?
 
-**Isi:** 2 metode × 4 fraksi data (25%, 50%, 75%, 100%) × 5 seed = 40 run
+**Contents:** 2 methods x 4 data fractions (25%, 50%, 75%, 100%) x 5 seeds = 40 runs
 
 ```bash
 bash scripts/run_experiment2.sh
 ```
 
-| Metode | Fraksi Data |
-|--------|------------|
+| Method | Data Fraction |
+|---|---|
 | `baseline_rgb_frac{X}` | 0.25 / 0.50 / 0.75 / 1.00 |
 | `proposed_6ch_frac{X}` | 0.25 / 0.50 / 0.75 / 1.00 |
 
 - **Config:** `configs/experiment_2_data_efficiency.yaml`
 - **Output:** `outputs/exp2_data_efficiency/`
-- **Notebook hasil:** `notebooks/06_experiment_2_data_efficiency.ipynb`
-- **Estimasi waktu:** CPU ~15-24 jam | GPU ~2-4 jam
+- **Results notebook:** `notebooks/06_experiment_2_data_efficiency.ipynb`
+- **Estimated time:** CPU ~15-24 h | GPU ~2-4 h
 
 ---
 
-### Eksperimen 3 - Loss Function Ablation (RQ3)
+### Experiment 3 - Loss Function Ablation (RQ3)
 
-**Pertanyaan:** Seberapa besar kontribusi masing-masing komponen loss?
+**Question:** How much does each loss component contribute to boundary localization precision?
 
-**Isi:** 8 kombinasi bobot loss (dice/sdf/boundary) × 5 seed = 40 run
+**Contents:** 8 loss weight combinations (dice/sdf/boundary) x 5 seeds = 40 runs
 
 ```bash
 bash scripts/run_experiment3.sh
 ```
 
-| Kombinasi | Dice | SDF | Boundary |
-|-----------|------|-----|----------|
+| Configuration | Dice | SDF | Boundary |
+|---|---|---|---|
 | `dice_only` | 1.0 | 0.0 | 0.0 |
 | `sdf_only` | 0.0 | 1.0 | 0.0 |
 | `boundary_only` | 0.0 | 0.0 | 1.0 |
@@ -249,38 +249,38 @@ bash scripts/run_experiment3.sh
 
 - **Config:** `configs/experiment_3_loss_ablation.yaml`
 - **Output:** `outputs/exp3_loss_ablation/`
-- **Notebook hasil:** `notebooks/07_experiment_3_loss_ablation.ipynb`
-- **Estimasi waktu:** CPU ~15-24 jam | GPU ~2-4 jam
+- **Results notebook:** `notebooks/07_experiment_3_loss_ablation.ipynb`
+- **Estimated time:** CPU ~15-24 h | GPU ~2-4 h
 
 ---
 
-### Eksperimen 4 - Channel Ablation (RQ4)
+### Experiment 4 - Channel Ablation (RQ4)
 
-**Pertanyaan:** Seberapa besar kontribusi inkremental setiap channel Hessian?
+**Question:** How much does each Hessian channel incrementally contribute to segmentation performance?
 
-**Isi:** 6 subset channel progresif × 5 seed = 30 run
+**Contents:** 6 progressive channel subsets x 5 seeds = 30 runs
 
 ```bash
 bash scripts/run_experiment4.sh
 ```
 
-| Konfigurasi | Channel | Deskripsi |
-|-------------|---------|-----------|
-| `ch1` | `[0]` | H&E grayscale saja |
+| Configuration | Channels | Description |
+|---|---|---|
+| `ch1` | `[0]` | H&E grayscale only |
 | `ch1_2` | `[0,1]` | + Local Maxima |
-| `ch1_2_3` | `[0,1,2]` | + **Saddle Points** (novelty utama) |
+| `ch1_2_3` | `[0,1,2]` | + **Saddle Points** (key novelty) |
 | `ch1_4` | `[0,1,2,3]` | + Hessian Determinant |
 | `ch1_5` | `[0,1,2,3,4]` | + SDF Approximation |
-| `ch1_6` | `[0,1,2,3,4,5]` | Semua 6 channel (proposed) |
+| `ch1_6` | `[0,1,2,3,4,5]` | All 6 channels (full proposed) |
 
 - **Config:** `configs/experiment_4_channel_ablation.yaml`
 - **Output:** `outputs/exp4_channel_ablation/`
-- **Notebook hasil:** `notebooks/08_experiment_4_channel_ablation.ipynb`
-- **Estimasi waktu:** CPU ~10-18 jam | GPU ~1.5-3 jam
+- **Results notebook:** `notebooks/08_experiment_4_channel_ablation.ipynb`
+- **Estimated time:** CPU ~10-18 h | GPU ~1.5-3 h
 
 ---
 
-### Menjalankan Semua Eksperimen Sekaligus
+### Running All Experiments Sequentially
 
 ```bash
 bash scripts/run_experiment1.sh && \
@@ -289,52 +289,52 @@ bash scripts/run_experiment3.sh && \
 bash scripts/run_experiment4.sh
 ```
 
-Atau jalankan di background dengan logging:
+Or run in the background with logging:
 
 ```bash
 mkdir -p logs
 nohup bash scripts/run_experiment1.sh > logs/exp1.log 2>&1 &
 nohup bash scripts/run_experiment2.sh > logs/exp2.log 2>&1 &
-# dst.
+# etc.
 ```
 
 ---
 
-### Struktur Output
+### Output Structure
 
-Setelah setiap eksperimen selesai, hasil tersimpan di:
+After each experiment completes, results are saved under:
 
 ```
 outputs/
   exp1_architecture/
-  ├── summary.json              <- mean ± std semua metrik (semua konfigurasi)
+  ├── summary.json              <- mean +- std for all metrics across all configurations
   ├── summary.csv
-  ├── per_seed_metrics.json     <- metrik mentah per seed
-  └── <nama_konfigurasi>/
+  ├── per_seed_metrics.json     <- raw per-seed metrics
+  └── <configuration_name>/
       └── seed_<N>/
-          ├── best.pth          <- checkpoint terbaik (berdasarkan val AJI)
-          ├── history.json      <- loss + val AJI per epoch
-          └── test_metrics.json <- metrik test seed ini
-  exp2_data_efficiency/   (struktur sama)
-  exp3_loss_ablation/     (struktur sama)
-  exp4_channel_ablation/  (struktur sama)
+          ├── best.pth          <- best checkpoint (selected by val AJI)
+          ├── history.json      <- loss and val AJI per epoch
+          └── test_metrics.json <- test set metrics for this seed
+  exp2_data_efficiency/   (same structure)
+  exp3_loss_ablation/     (same structure)
+  exp4_channel_ablation/  (same structure)
 ```
 
 ---
 
-## Notebook
+## Notebooks
 
-| # | Notebook | Fungsi |
+| # | Notebook | Purpose |
 |:---:|---|---|
-| 00 | `00_setup_and_explore.ipynb` | Cek environment dan struktur dataset |
-| 01 | `01_visualize_channels.ipynb` | **Pilot test**: visualisasi 6 channel pada gambar nyata |
-| 02 | `02_preprocess_dataset.ipynb` | Preprocessing dataset (jalankan sekali sebelum eksperimen) |
-| 05 | `05_experiment_1_architecture.ipynb` | Cara menjalankan Exp1 + membaca dan memplot hasil |
-| 06 | `06_experiment_2_data_efficiency.ipynb` | Cara menjalankan Exp2 + kurva AJI vs fraksi data |
-| 07 | `07_experiment_3_loss_ablation.ipynb` | Cara menjalankan Exp3 + heatmap kombinasi loss |
-| 08 | `08_experiment_4_channel_ablation.ipynb` | Cara menjalankan Exp4 + kurva kontribusi inkremental |
+| 00 | `00_setup_and_explore.ipynb` | Check environment and dataset structure |
+| 01 | `01_visualize_channels.ipynb` | **Pilot test**: visualize all 6 channels on a real image |
+| 02 | `02_preprocess_dataset.ipynb` | Preprocess the dataset (run once before any experiment) |
+| 05 | `05_experiment_1_architecture.ipynb` | How to run Exp1 + read and plot results |
+| 06 | `06_experiment_2_data_efficiency.ipynb` | How to run Exp2 + AJI vs data fraction curves |
+| 07 | `07_experiment_3_loss_ablation.ipynb` | How to run Exp3 + loss combination heatmap |
+| 08 | `08_experiment_4_channel_ablation.ipynb` | How to run Exp4 + incremental contribution curves |
 
-> Notebook 05-08 hanya **membaca hasil** dari file JSON yang dihasilkan oleh `run.py`. Training tidak dijalankan di dalam notebook.
+> Notebooks 05-08 only **read results** from the JSON files produced by `run.py`. Training is not run inside the notebooks.
 
 ---
 
@@ -342,39 +342,39 @@ outputs/
 
 ```
 HFI-UNet/
-├── run.py                                <- SATU-SATUNYA entry point training
+├── run.py                                <- single entry point for all training
 ├── README.md
 ├── requirements.txt
 │
 ├── configs/
-│   ├── default.yaml                      <- semua hyperparameter default
-│   ├── experiment_1_architecture.yaml    <- skenario Exp1
-│   ├── experiment_2_data_efficiency.yaml <- skenario Exp2
-│   ├── experiment_3_loss_ablation.yaml   <- skenario Exp3
-│   └── experiment_4_channel_ablation.yaml <- skenario Exp4
+│   ├── default.yaml                      <- all default hyperparameters
+│   ├── experiment_1_architecture.yaml    <- scenario config for Exp1
+│   ├── experiment_2_data_efficiency.yaml <- scenario config for Exp2
+│   ├── experiment_3_loss_ablation.yaml   <- scenario config for Exp3
+│   └── experiment_4_channel_ablation.yaml <- scenario config for Exp4
 │
 ├── scripts/
-│   ├── run_experiment1.sh                <- jalankan Exp1 penuh (semua varian × 5 seed)
+│   ├── run_experiment1.sh                <- run Exp1 (all variants x 5 seeds)
 │   ├── run_experiment2.sh
 │   ├── run_experiment3.sh
 │   └── run_experiment4.sh
 │
-├── src/                                  <- seluruh source code
+├── src/                                  <- all source code
 │   ├── utils/          <- config loading, logging, file I/O, random seed
 │   ├── data/           <- preprocessing, SDF generation, augmentation, Dataset class
-│   ├── features/       <- analisis Hessian dan 6-channel builder (kontribusi utama)
-│   ├── models/         <- UNetBase (baseline) dan UNetMultiHead (proposed)
+│   ├── features/       <- Hessian analysis and 6-channel builder (main contribution)
+│   ├── models/         <- UNetBase (baseline) and UNetMultiHead (proposed)
 │   ├── losses/         <- DiceLoss, SDFLoss, BoundaryLoss, CombinedLoss
 │   ├── training/       <- Trainer, callbacks, LR scheduler, scenario runner
-│   ├── inference/      <- prediction dan watershed post-processing
+│   ├── inference/      <- prediction and watershed post-processing
 │   ├── evaluation/     <- AJI, PQ, Dice, Boundary F1
-│   └── visualization/  <- plot channel, overlay prediksi, figure hasil
+│   └── visualization/  <- channel plots, prediction overlays, result figures
 │
-├── notebooks/          <- notebook visualisasi dan pembacaan hasil
-├── docs/               <- research plan dan changelog
+├── notebooks/          <- visualization and result-reading notebooks
+├── docs/               <- research plan and changelog
 │
-├── data/               <- gitignored; letakkan CryoNuSeg di sini
-└── outputs/            <- gitignored; checkpoint dan hasil eksperimen tersimpan di sini
+├── data/               <- gitignored; place CryoNuSeg here
+└── outputs/            <- gitignored; checkpoints and experiment results saved here
 ```
 
 For the full API reference (every public function, its arguments, and code examples), see **[src/README.md](src/README.md)**.
@@ -383,14 +383,14 @@ For the full API reference (every public function, its arguments, and code examp
 
 ## Configuration
 
-Semua hyperparameter ada di `configs/default.yaml`. Tidak ada yang di-hardcode di source code. Config skenario hanya meng-override apa yang perlu diubah; sisanya mewarisi dari default.
+All hyperparameters are defined in `configs/default.yaml`. Nothing is hardcoded in source. Scenario configs only override what needs to change; everything else inherits from the default.
 
 ```python
 from src.utils.config_loader import load_scenario_config
 
-# Load skenario config (deep-merge: default + base + per-experiment overrides)
+# Load a scenario config (deep-merge: default + base + per-experiment overrides)
 scenario = load_scenario_config('configs/experiment_1_architecture.yaml')
-# scenario['experiments'] = list of {name, config} per experiment
+# scenario['experiments'] = list of {name, config} dicts, one per experiment variant
 ```
 
 Key sections in `default.yaml`:
