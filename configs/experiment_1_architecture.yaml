@@ -1,0 +1,83 @@
+# Experiment 1: Architecture Ablation (answers RQ1)
+#
+# Compares 4 configurations from simplest baseline to the proposed model.
+# All experiments use the same training settings and 5 seeds.
+#
+# Run: python run.py --config configs/experiment_1_architecture.yaml
+# Results: notebooks/05_experiment_1_architecture.ipynb
+
+scenario:
+  name: "exp1_architecture"
+  description: "Architecture ablation: baseline-gray vs baseline-RGB vs SDF-only vs proposed"
+  output_root: "outputs/exp1_architecture"
+
+seeds: [42, 123, 2024, 7, 99]
+
+base:
+  data:
+    data_fraction: 1.0
+  augmentation:
+    recompute_channels_on_the_fly: true
+  model:
+    type: "multihead"
+    input: "channels"
+    channels: [0, 1, 2, 3, 4, 5]
+    base_filters: 64
+    num_levels: 4
+    use_batch_norm: true
+  loss:
+    dice_weight: 0.4
+    sdf_weight: 0.4
+    boundary_weight: 0.2
+  training:
+    max_epochs: 200
+    early_stopping_patience: 20
+    batch_size: 8
+    monitor_metric: "val_aji"
+  evaluation:
+    metrics: ["aji", "pq", "dice", "boundary_f1"]
+
+experiments:
+
+  # Baseline 1: plain U-Net, grayscale input, Dice-only loss.
+  # Instance map derived from binary semantic mask via DT-watershed.
+  - name: "baseline1_unet_gray_dice"
+    overrides:
+      model:
+        type: "base"
+        input: "channels"
+        channels: [0]
+      loss:
+        dice_weight: 1.0
+        sdf_weight: 0.0
+        boundary_weight: 0.0
+
+  # Baseline 2: plain U-Net, 3-channel RGB input, Dice-only loss.
+  # Instance map derived from binary semantic mask via DT-watershed.
+  - name: "baseline2_unet_rgb_dice"
+    overrides:
+      model:
+        type: "base"
+        input: "rgb"
+      loss:
+        dice_weight: 1.0
+        sdf_weight: 0.0
+        boundary_weight: 0.0
+
+  # Baseline 3: multi-head U-Net, grayscale input, Dice+SDF loss (no boundary head).
+  # Instance map via SDF-watershed.
+  - name: "baseline3_unet_sdf"
+    overrides:
+      model:
+        type: "multihead"
+        input: "channels"
+        channels: [0]
+      loss:
+        dice_weight: 0.5
+        sdf_weight: 0.5
+        boundary_weight: 0.0
+
+  # Proposed: multi-head U-Net, all 6 Hessian channels, full combined loss.
+  # Instance map via SDF-watershed.
+  - name: "proposed_6ch_full"
+    overrides: {}  # inherits all base settings

@@ -203,6 +203,7 @@ def build_six_channels(image: np.ndarray, config: dict = None) -> np.ndarray:
     sdf_scale = feat_cfg.get("sdf_approx_scale", 1.0)
     epsilon = feat_cfg.get("eigenvalue_ratio_epsilon", 1e-6)
     soft_saddle = feat_cfg.get("saddle_soft", True)
+    hessian_method = feat_cfg.get("hessian_derivative_method", "gaussian")
 
     # Step 1: nucleus channel extraction
     if image.ndim == 3:
@@ -212,11 +213,15 @@ def build_six_channels(image: np.ndarray, config: dict = None) -> np.ndarray:
 
     ch1 = normalize_to_unit_range(nucleus_ch)
 
-    # Step 2: smooth for Hessian stability
-    smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)
-
-    # Step 3: Hessian components
-    Ixx, Ixy, Iyy = compute_hessian_components(smoothed, sigma=0.0)
+    # Step 2+3: Hessian components.
+    # Gaussian method: fuses smoothing + differentiation in one pass (recommended).
+    # Sobel method: pre-smooth separately, then apply Sobel-of-Sobel.
+    if hessian_method == "gaussian":
+        Ixx, Ixy, Iyy = compute_hessian_components(nucleus_ch, sigma=sigma, method="gaussian")
+        smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)  # still needed for local maxima
+    else:
+        smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)
+        Ixx, Ixy, Iyy = compute_hessian_components(smoothed, sigma=0.0, method="sobel")
 
     # Step 4: eigenvalues
     lambda_1, lambda_2 = compute_eigenvalues(Ixx, Ixy, Iyy)

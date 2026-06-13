@@ -1,28 +1,86 @@
-# Experiment 2: Data Efficiency Study
-# Answers RQ2: Does Hessian prior improve data efficiency?
+# Experiment 2: Data Efficiency Study (answers RQ2)
 #
-# Run via:
-#   bash scripts/run_experiment2.sh
+# Trains baseline-RGB and proposed (6ch) at 4 data fractions x 5 seeds = 40 runs.
+# Val and test splits are always the full fixed set regardless of data_fraction.
 #
-# Or for a single data fraction:
-#   python train.py --config configs/experiment_2_data_efficiency.yaml --data-fraction 0.25
+# Metric: epoch-to-target AJI (target = 0.9 x mean test AJI of baseline_rgb @ fraction=1.0)
+# Computed automatically by the notebook from saved history.json files.
 #
-# data_fraction controls what percentage of the training set is used:
-#   0.25 = 6 images, 0.50 = 12 images, 0.75 = 18 images, 1.00 = 24 images
-#
-# The bash script runs both the baseline (channels: [0]) and the proposed
-# method (channels: [0,1,2,3,4,5]) at each fraction for comparison.
+# Run: python run.py --config configs/experiment_2_data_efficiency.yaml
+# Results: notebooks/06_experiment_2_data_efficiency.ipynb
 
-model:
-  type: "multihead"
-  channels: [0, 1, 2, 3, 4, 5]
+scenario:
+  name: "exp2_data_efficiency"
+  description: "Data efficiency: AJI vs training fraction for baseline-RGB and proposed"
+  output_root: "outputs/exp2_data_efficiency"
 
-data:
-  # Fraction of training data to use. Overridden per run by the bash script.
-  data_fraction: 1.0
+seeds: [42, 123, 2024, 7, 99]
 
-training:
-  max_epochs: 200
-  early_stopping_patience: 20
-  batch_size: 8
-  seed: 42
+base:
+  augmentation:
+    recompute_channels_on_the_fly: true
+  training:
+    max_epochs: 200
+    early_stopping_patience: 20
+    batch_size: 8
+    monitor_metric: "val_aji"
+  evaluation:
+    metrics: ["aji", "pq", "dice", "boundary_f1"]
+
+experiments:
+
+  # baseline_rgb at 25% data
+  - name: "baseline_rgb_frac0.25"
+    overrides:
+      model: {type: "base", input: "rgb"}
+      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data: {data_fraction: 0.25}
+
+  # baseline_rgb at 50% data
+  - name: "baseline_rgb_frac0.50"
+    overrides:
+      model: {type: "base", input: "rgb"}
+      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data: {data_fraction: 0.50}
+
+  # baseline_rgb at 75% data
+  - name: "baseline_rgb_frac0.75"
+    overrides:
+      model: {type: "base", input: "rgb"}
+      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data: {data_fraction: 0.75}
+
+  # baseline_rgb at 100% data (reference for epoch-to-target AJI computation)
+  - name: "baseline_rgb_frac1.00"
+    overrides:
+      model: {type: "base", input: "rgb"}
+      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data: {data_fraction: 1.00}
+
+  # proposed_6ch at 25% data
+  - name: "proposed_6ch_frac0.25"
+    overrides:
+      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
+      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
+      data: {data_fraction: 0.25}
+
+  # proposed_6ch at 50% data
+  - name: "proposed_6ch_frac0.50"
+    overrides:
+      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
+      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
+      data: {data_fraction: 0.50}
+
+  # proposed_6ch at 75% data
+  - name: "proposed_6ch_frac0.75"
+    overrides:
+      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
+      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
+      data: {data_fraction: 0.75}
+
+  # proposed_6ch at 100% data
+  - name: "proposed_6ch_frac1.00"
+    overrides:
+      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
+      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
+      data: {data_fraction: 1.00}

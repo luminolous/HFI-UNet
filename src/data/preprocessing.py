@@ -6,7 +6,6 @@ or chain them via a higher-level pipeline.
 
 from typing import List, Optional
 
-import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter
 

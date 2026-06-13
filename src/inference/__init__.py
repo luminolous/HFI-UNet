@@ -8,6 +8,8 @@ from src.inference.watershed_postprocess import (
     find_instance_seeds,
     postprocess_to_instances,
     predict_and_postprocess,
+    predictions_to_instances,
+    semantic_to_instances,
     threshold_sdf,
 )
 
@@ -22,7 +24,11 @@ __all__ = [
     "apply_watershed",
     "clean_small_instances",
     "fill_holes_per_instance",
-    # high-level
+    # high-level (SDF-based)
     "postprocess_to_instances",
+    # high-level (unified: handles both SDF and semantic-only baseline)
+    "predictions_to_instances",
+    "semantic_to_instances",
+    # legacy end-to-end helper (model inference + postprocessing)
     "predict_and_postprocess",
 ]

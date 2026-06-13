@@ -54,12 +54,21 @@ def mask_to_sdf(binary_mask: np.ndarray) -> np.ndarray:
 def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
     """Compute a combined SDF from an instance segmentation map.
 
-    Each instance contributes its own SDF. Inside each nucleus the SDF
-    is negative; outside all nuclei the SDF is positive. Overlapping
-    contributions are resolved by taking the minimum (most negative) value
-    at each pixel, which preserves the correct sign near boundaries.
+    For each pixel: negative if inside any nucleus, positive if background.
+    Magnitude equals distance to the nearest nucleus boundary, so touching
+    nuclei retain a zero-crossing at their shared boundary.
 
-    The final output is normalized to [-1, 1] across the full image.
+    Algorithm (minimum aggregation, not sum):
+        combined = +inf
+        for each instance i:
+            sdf_i = dist_outside_i - dist_inside_i   (negative inside, positive outside)
+            combined = min(combined, sdf_i)
+        normalize combined to [-1, 1]
+
+    This guarantees:
+        - Interior pixels receive the negative SDF of their own instance.
+        - Background pixels receive the distance to the nearest foreground.
+        - Touching boundaries between instances have zero-crossing preserved.
 
     Args:
         instance_mask: 2D integer array with shape (H, W). Background is 0;
@@ -67,6 +76,7 @@ def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
 
     Returns:
         Float32 array with shape (H, W) and values in [-1, 1].
+        Negative inside any nucleus, positive outside all nuclei.
 
     Raises:
         ValueError: If input is not 2D.
@@ -75,7 +85,7 @@ def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
         raise ValueError(
             f"Expected 2D instance mask, got shape {instance_mask.shape}"
         )
-    combined = np.zeros(instance_mask.shape, dtype=np.float32)
+
     instance_ids = np.unique(instance_mask)
     instance_ids = instance_ids[instance_ids != 0]
 
@@ -83,20 +93,24 @@ def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
         outside = distance_transform_edt(np.ones_like(instance_mask))
         max_v = outside.max()
         if max_v < 1e-8:
-            return combined
+            return np.zeros(instance_mask.shape, dtype=np.float32)
         return np.clip(outside / max_v, -1.0, 1.0).astype(np.float32)
+
+    # Initialize to +inf so every per-instance SDF (which is finite) overwrites it.
+    # Background pixels end up with the minimum positive distance to any nucleus.
+    # Foreground pixels end up with the negative SDF of their own instance.
+    combined = np.full(instance_mask.shape, np.inf, dtype=np.float64)
 
     for iid in instance_ids:
         binary = (instance_mask == iid).astype(np.float32)
-        dist_in = distance_transform_edt(binary)
-        dist_out = distance_transform_edt(1.0 - binary)
-        # negative inside each nucleus, positive outside
-        sdf_i = dist_out - dist_in
-        combined += sdf_i
+        dist_in = distance_transform_edt(binary)       # positive inside, 0 outside
+        dist_out = distance_transform_edt(1.0 - binary)  # 0 inside, positive outside
+        sdf_i = dist_out - dist_in                     # negative inside, positive outside
+        combined = np.minimum(combined, sdf_i)
 
     max_abs = np.abs(combined).max()
     if max_abs < 1e-8:
-        return combined
+        return np.zeros_like(combined, dtype=np.float32)
     combined = combined / max_abs
     return np.clip(combined, -1.0, 1.0).astype(np.float32)
 

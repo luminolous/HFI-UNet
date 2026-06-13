@@ -1,0 +1,77 @@
+# Experiment 4: Channel Ablation (answers RQ4)
+#
+# Progressively adds Hessian-derived channels to isolate each channel's contribution.
+# All runs use multihead architecture and the proposed full combined loss.
+#
+# Channel index legend:
+#   0 = H&E nucleus (grayscale)
+#   1 = Local Maxima (blob centers)
+#   2 = Saddle Points (touching boundaries)
+#   3 = Hessian Determinant (curvature magnitude)
+#   4 = SDF Approximation (distance proxy)
+#   5 = Eigenvalue Ratio (blob vs ridge selector)
+#
+# Run: python run.py --config configs/experiment_4_channel_ablation.yaml
+# Results: notebooks/08_experiment_4_channel_ablation.ipynb
+
+scenario:
+  name: "exp4_channel_ablation"
+  description: "Channel ablation: incremental Hessian channel contribution"
+  output_root: "outputs/exp4_channel_ablation"
+
+seeds: [42, 123, 2024, 7, 99]
+
+base:
+  model:
+    type: "multihead"
+    input: "channels"
+    base_filters: 64
+    num_levels: 4
+    use_batch_norm: true
+  loss:
+    dice_weight: 0.4
+    sdf_weight: 0.4
+    boundary_weight: 0.2
+  data:
+    data_fraction: 1.0
+  augmentation:
+    recompute_channels_on_the_fly: true
+  training:
+    max_epochs: 200
+    early_stopping_patience: 20
+    batch_size: 8
+    monitor_metric: "val_aji"
+  evaluation:
+    metrics: ["aji", "pq", "dice", "boundary_f1"]
+
+experiments:
+
+  # ch1: grayscale H&E only (single-channel baseline)
+  - name: "ch1"
+    overrides:
+      model: {channels: [0]}
+
+  # ch1_2: add Local Maxima
+  - name: "ch1_2"
+    overrides:
+      model: {channels: [0, 1]}
+
+  # ch1_2_3: add Saddle Points (key for touching nuclei separation)
+  - name: "ch1_2_3"
+    overrides:
+      model: {channels: [0, 1, 2]}
+
+  # ch1_4: add Hessian Determinant
+  - name: "ch1_4"
+    overrides:
+      model: {channels: [0, 1, 2, 3]}
+
+  # ch1_5: add SDF Approximation
+  - name: "ch1_5"
+    overrides:
+      model: {channels: [0, 1, 2, 3, 4]}
+
+  # ch1_6: full proposed 6-channel input
+  - name: "ch1_6"
+    overrides:
+      model: {channels: [0, 1, 2, 3, 4, 5]}

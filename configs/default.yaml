@@ -1,150 +1,105 @@
 # Default configuration for Hessian-Guided Feature Injection U-Net
-# All hyperparameters are defined here. Experiment configs override specific keys.
+# All hyperparameters are defined here. Scenario configs override specific keys
+# under their "base:" section; per-experiment overrides go in "experiments[].overrides:".
 
 data:
-  # Root directory for the CryoNuSeg dataset
   raw_dir: "data/raw/cryonuseg"
-  # Directory for pre-computed features and SDF
   processed_dir: "data/processed"
-  # Directory for train/test split definitions
   splits_dir: "data/splits"
-  # Patch size for training (pixels)
   patch_size: 256
-  # Stride for patch extraction (50% overlap)
   patch_stride: 128
-  # Number of training images (out of 30 total)
-  num_train: 24
-  # Number of test images
-  num_test: 6
+  num_train: 21          # 7 organs x 3 images (after val carve-out)
+  num_val: 3             # 1 organ x 3 images (Cervix)
+  num_test: 6            # 2 unseen organs x 3 images (Bladder, Thyroid)
+  data_fraction: 1.0     # fraction of train patches to use (Experiment 2)
+  synthetic_mode: false  # set true for smoke test (no real data needed)
+  synthetic_size: 64
+  synthetic_count: 8
 
 preprocessing:
-  # Stain normalization method: "macenko" or "vahadane"
   stain_norm_method: "macenko"
-  # Gaussian smoothing sigma for Hessian computation
   gaussian_sigma: 1.0
-  # Blue channel weight for nucleus extraction (0.2*R + 0.1*G + 0.7*B)
   blue_weight: 0.7
   green_weight: 0.1
   red_weight: 0.2
 
 features:
-  # Sigma for Gaussian smoothing before Hessian computation
   hessian_sigma: 1.0
-  # Neighborhood size for local maxima detection (pixels)
+  # "gaussian" (recommended, fused smoothing+derivative) or "sobel" (legacy)
+  hessian_derivative_method: "gaussian"
   local_maxima_neighborhood: 3
-  # Eigenvalue threshold for local maxima (both eigenvalues must be below this)
   eigenvalue_threshold: 0.0
-  # Scale factor for SDF approximation from mean curvature
   sdf_approx_scale: 1.0
-  # Epsilon for eigenvalue ratio to avoid division by zero
   eigenvalue_ratio_epsilon: 1.0e-6
-  # Whether saddle point map uses soft (continuous) or binary output
   saddle_soft: true
 
 augmentation:
-  # Tier 1: Geometric augmentation parameters
+  # Set true to apply Tier-2 photometric aug + on-the-fly Hessian recompute.
+  # Requires data/processed/rgb/ to exist (preprocessing saves normalized RGB).
+  # Set false to use pre-computed channels (faster but no Tier-2 augmentation).
+  recompute_channels_on_the_fly: true
   geometric:
-    # Probability of horizontal flip
     hflip_prob: 0.5
-    # Probability of vertical flip
     vflip_prob: 0.5
-    # Probability of random 90-degree rotation
     rotate90_prob: 0.5
-  # Tier 2: Photometric augmentation parameters (applied to raw image only)
   photometric:
-    # Brightness and contrast adjustment range
     brightness_limit: 0.2
     contrast_limit: 0.2
     brightness_contrast_prob: 0.5
-    # Gaussian noise variance range
     gaussian_noise_var_min: 0.01
     gaussian_noise_var_max: 0.03
     gaussian_noise_prob: 0.3
-    # HED stain augmentation
     hue_shift_limit: 10
     sat_shift_limit: 20
     hue_sat_prob: 0.4
 
 model:
-  # Model architecture: "multihead" (proposed) or "base" (baseline)
+  # "multihead" (proposed, 3 output heads) or "base" (single binary head)
   type: "multihead"
-  # Which channels to use from the 6-channel Hessian tensor.
-  # Indices: 0=Original H&E, 1=Local Maxima, 2=Saddle Points,
-  #          3=Hessian Det, 4=SDF Approx, 5=Eigenvalue Ratio
-  # in_channels is computed automatically as len(channels).
+  # "channels" (Hessian feature subset) or "rgb" (raw 3-channel RGB)
+  input: "channels"
+  # Which of the 6 channels to use (input="channels" only).
+  # 0=H&E  1=LocalMaxima  2=SaddlePoints  3=HessianDet  4=SDFApprox  5=EigRatio
   channels: [0, 1, 2, 3, 4, 5]
-  # Base number of filters in encoder
   base_filters: 64
-  # Number of encoder/decoder levels
   num_levels: 4
-  # Whether to use batch normalization
   use_batch_norm: true
 
 loss:
-  # Dice loss weight
   dice_weight: 0.4
-  # SDF regression loss weight
   sdf_weight: 0.4
-  # Boundary-aware loss weight
   boundary_weight: 0.2
-  # SDF loss type: "l1" or "l2"
   sdf_loss_type: "l1"
-  # Boundary loss positive class weight (boundary pixels are rare)
   boundary_pos_weight: 5.0
-  # Dice loss smoothing term
   dice_smooth: 1.0
 
 training:
-  # Batch size
   batch_size: 8
-  # Maximum number of training epochs
   max_epochs: 200
-  # Initial learning rate
   learning_rate: 0.001
-  # Optimizer: "adam" or "sgd"
   optimizer: "adam"
-  # Adam-specific parameters
   adam_beta1: 0.9
   adam_beta2: 0.999
   adam_eps: 1.0e-8
-  # Learning rate scheduler: "cosine" or "plateau"
   lr_scheduler: "cosine"
-  # Cosine annealing T_max
   cosine_t_max: 50
-  # ReduceLROnPlateau patience
   plateau_patience: 10
   plateau_factor: 0.5
-  # Early stopping patience (epochs without improvement)
   early_stopping_patience: 20
-  # Metric to monitor for early stopping and checkpointing
   monitor_metric: "val_aji"
-  # Directory for saving checkpoints
-  checkpoint_dir: "outputs/checkpoints"
-  # Directory for saving logs
-  log_dir: "outputs/logs"
-  # Number of dataloader workers
   num_workers: 4
-  # Random seed for reproducibility
+  device: "cpu"   # override to "cuda" if GPU available
   seed: 42
 
 inference:
-  # SDF threshold for semantic mask (nucleus = SDF < threshold)
   sdf_threshold: 0.0
-  # Minimum distance between watershed seeds (pixels)
   watershed_min_distance: 5
-  # Minimum SDF value for seed detection
   watershed_threshold_abs: 0.3
-  # Minimum instance area to keep (pixels)
   min_instance_area: 10
-  # Device for inference: "cpu" or "cuda"
-  device: "cpu"
 
 evaluation:
-  # IoU threshold for PQ matching
   pq_iou_threshold: 0.5
-  # Distance tolerance for boundary F1 (pixels)
   boundary_tolerance: 2
-  # List of metrics to compute
   metrics:
     - "aji"
     - "pq"

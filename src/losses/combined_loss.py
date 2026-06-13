@@ -21,24 +21,14 @@ class CombinedLoss(nn.Module):
 
     Default weights from research plan: 0.4 / 0.4 / 0.2.
 
-    The boundary head is trained with raw logits (BCEWithLogitsLoss internally),
-    while the semantic and SDF heads are trained with activated outputs.
-    Therefore:
-        predictions["semantic"] should be sigmoid-activated.
-        predictions["sdf"] should be tanh-activated.
-        predictions["boundary"] should be RAW LOGITS (no sigmoid).
+    All three heads expect sigmoid/tanh-activated outputs (not logits):
+        predictions["semantic"]  -- sigmoid-activated (B, 1, H, W), values in [0, 1].
+        predictions["sdf"]       -- tanh-activated (B, 1, H, W), values in [-1, 1].
+        predictions["boundary"]  -- sigmoid-activated (B, 1, H, W), values in [0, 1].
 
-    This matches the output convention of UNetMultiHead, which applies
-    activations for semantic and sdf but not for boundary in the forward pass.
-
-    Design note: UNetMultiHead currently applies sigmoid to the boundary head.
-    When using CombinedLoss, pass the pre-activation boundary logits or set
-    boundary_head activation to "none" in the model. The loss handles
-    sigmoid internally for numerical stability.
-
-    For convenience, this loss also accepts sigmoid-activated boundary
-    predictions by detecting the value range: if all values are in [0, 1],
-    it falls back to standard BCELoss automatically.
+    BoundaryLoss uses a manual weighted-BCE formula (not BCEWithLogitsLoss) and
+    expects sigmoid-activated inputs. This matches UNetMultiHead's boundary head,
+    which applies sigmoid in its forward pass.
 
     Args:
         dice_weight: Weight for Dice loss component.

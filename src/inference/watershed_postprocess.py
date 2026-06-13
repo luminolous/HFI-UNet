@@ -18,8 +18,16 @@ import numpy as np
 import torch
 import torch.nn as nn
 from scipy.ndimage import binary_fill_holes, label
-from skimage.feature import peak_local_max
-from skimage.segmentation import watershed
+
+# Lazily imported to avoid hard import-time failure when scikit-image is not
+# installed yet. Actual functions raise ImportError at call time if missing.
+def _peak_local_max(*args, **kwargs):
+    from skimage.feature import peak_local_max
+    return peak_local_max(*args, **kwargs)
+
+def _watershed(*args, **kwargs):
+    from skimage.segmentation import watershed
+    return watershed(*args, **kwargs)
 
 __all__ = [
     "threshold_sdf",
@@ -28,6 +36,8 @@ __all__ = [
     "clean_small_instances",
     "fill_holes_per_instance",
     "postprocess_to_instances",
+    "semantic_to_instances",
+    "predictions_to_instances",
     "predict_and_postprocess",
 ]
 
@@ -76,7 +86,7 @@ def find_instance_seeds(
         Boolean array with shape (H, W). True at seed pixel locations.
     """
     neg_sdf = -sdf.astype(np.float64)
-    coordinates = peak_local_max(
+    coordinates = _peak_local_max(
         neg_sdf,
         min_distance=min_distance,
         threshold_abs=threshold_abs,
@@ -111,7 +121,7 @@ def apply_watershed(
         positive integer label. Background is 0.
     """
     seed_labels, _ = label(seeds.astype(np.uint8))
-    instance_map = watershed(sdf, markers=seed_labels, mask=mask.astype(bool))
+    instance_map = _watershed(sdf, markers=seed_labels, mask=mask.astype(bool))
     return instance_map.astype(np.int32)
 
 
@@ -201,6 +211,90 @@ def postprocess_to_instances(
     instance_map = fill_holes_per_instance(instance_map)
 
     return instance_map
+
+
+def semantic_to_instances(
+    binary_mask: np.ndarray,
+    config: dict,
+) -> np.ndarray:
+    """Convert binary semantic mask to instance map via distance-transform watershed.
+
+    Used for baseline models (type="base") that output a semantic mask but no SDF.
+    The distance transform of the binary mask serves as the elevation map for
+    watershed, with local maxima of the DT as seeds.
+
+    Args:
+        binary_mask: 2D binary array with shape (H, W). 1 = nucleus, 0 = background.
+        config: Configuration dict. Reads from inference section:
+                watershed_min_distance, min_instance_area.
+
+    Returns:
+        Integer array with shape (H, W). Each nucleus is a unique label.
+    """
+    from scipy.ndimage import distance_transform_edt
+
+    infer_cfg = config.get("inference", {})
+    min_dist = infer_cfg.get("watershed_min_distance", 5)
+    min_area = infer_cfg.get("min_instance_area", 10)
+
+    binary = binary_mask.astype(bool)
+    if not binary.any():
+        return np.zeros_like(binary_mask, dtype=np.int32)
+
+    dt = distance_transform_edt(binary).astype(np.float64)
+    coordinates = _peak_local_max(dt, min_distance=min_dist)
+    seeds = np.zeros(binary.shape, dtype=bool)
+    if len(coordinates) > 0:
+        seeds[coordinates[:, 0], coordinates[:, 1]] = True
+
+    seed_labels, _ = label(seeds.astype(np.uint8))
+    instance_map = _watershed(-dt, markers=seed_labels, mask=binary)
+    instance_map = instance_map.astype(np.int32)
+
+    result = instance_map.copy()
+    for iid in np.unique(result):
+        if iid == 0:
+            continue
+        if (result == iid).sum() < min_area:
+            result[result == iid] = 0
+    return result
+
+
+def predictions_to_instances(
+    predictions: dict,
+    config: dict,
+) -> np.ndarray:
+    """Unified postprocessing that handles both SDF-based and semantic-only models.
+
+    If the predicted SDF is non-trivial (max abs > 1e-6), uses SDF-based watershed
+    via postprocess_to_instances. Otherwise falls back to distance-transform
+    watershed on the semantic mask (for baseline models whose SDF is zero).
+
+    Args:
+        predictions: Dict with keys "sdf" and "semantic". Tensors of shape
+                     (1, 1, H, W) or (1, H, W) or (H, W).
+        config: Configuration dict with inference section.
+
+    Returns:
+        Integer array with shape (H, W). Each nucleus is a unique label.
+    """
+    sdf_t = predictions["sdf"]
+    if isinstance(sdf_t, torch.Tensor):
+        sdf_np = sdf_t.squeeze().cpu().numpy().astype(np.float32)
+    else:
+        sdf_np = np.squeeze(sdf_t).astype(np.float32)
+
+    if np.abs(sdf_np).max() > 1e-6:
+        return postprocess_to_instances(predictions, config)
+
+    # Baseline fallback: semantic mask to instances
+    sem_t = predictions["semantic"]
+    if isinstance(sem_t, torch.Tensor):
+        sem_np = sem_t.squeeze().cpu().numpy().astype(np.float32)
+    else:
+        sem_np = np.squeeze(sem_t).astype(np.float32)
+    binary = (sem_np > 0.5).astype(np.uint8)
+    return semantic_to_instances(binary, config)
 
 
 def predict_and_postprocess(

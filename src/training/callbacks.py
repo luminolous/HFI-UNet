@@ -29,7 +29,7 @@ class Callback:
         """Called at the end of each epoch with metrics.
 
         Args:
-            info: Dict with keys "epoch", "train" (loss dict), "val" (loss dict).
+            info: Dict with keys "epoch", "train" (loss dict), "val" (loss+metric dict).
 
         Returns:
             Return the string "stop" to signal early stopping to the Trainer.
@@ -50,18 +50,18 @@ class EarlyStopping(Callback):
     Args:
         patience: Number of epochs with no improvement before stopping.
         min_delta: Minimum change in monitored metric to count as improvement.
-        monitor: Metric key to watch. Looks in val losses first, then train.
-                 E.g. "total" monitors val_loss total.
-        mode: "min" to stop when metric stops decreasing (default for loss),
-              "max" to stop when metric stops increasing (for accuracy/AJI).
+        monitor: Metric key to watch in the val dict of epoch_info.
+                 Default "val_aji" (mode="max"). Use "total" for val loss (mode="min").
+        mode: "min" to stop when metric stops decreasing,
+              "max" to stop when metric stops increasing (for AJI/PQ).
     """
 
     def __init__(
         self,
         patience: int = 20,
         min_delta: float = 1e-4,
-        monitor: str = "total",
-        mode: str = "min",
+        monitor: str = "val_aji",
+        mode: str = "max",
     ) -> None:
         self.patience = patience
         self.min_delta = min_delta
@@ -81,9 +81,8 @@ class EarlyStopping(Callback):
         Returns:
             "stop" if patience is exhausted, else None.
         """
-        val_losses = info.get("val", {})
-        train_losses = info.get("train", {})
-        current = val_losses.get(self.monitor, train_losses.get(self.monitor))
+        val = info.get("val", {})
+        current = val.get(self.monitor)
 
         if current is None:
             return None
@@ -100,36 +99,39 @@ class EarlyStopping(Callback):
 
 
 class ModelCheckpoint(Callback):
-    """Save model state dict to disk at specified intervals or on improvement.
+    """Save the best model state dict to a single fixed path (overwrite on improvement).
+
+    One checkpoint per seed: overwrites best.pth whenever the monitored metric
+    improves. No per-epoch files are written.
 
     Args:
-        save_dir: Directory where checkpoint files are written.
-        save_best_only: If True, only saves when the monitored metric improves.
-                        If False, saves every epoch.
-        monitor: Metric key to determine best model. Checked in val losses.
-        mode: "min" for loss-type metrics, "max" for score-type metrics.
-        filename_prefix: Prefix for saved checkpoint filenames.
+        model: Reference to the nn.Module being trained. Saved directly when
+               an improvement is detected.
+        save_path: Full path for the checkpoint file (e.g.
+                   "outputs/exp1/seed_42/best.pth"). Directory is created
+                   automatically.
+        monitor: Metric key in the val dict to optimize. Default "val_aji".
+        mode: "max" for metrics like AJI/PQ (higher is better),
+              "min" for losses (lower is better).
     """
 
     def __init__(
         self,
-        save_dir: str,
-        save_best_only: bool = True,
-        monitor: str = "total",
-        mode: str = "min",
-        filename_prefix: str = "checkpoint",
+        model: nn.Module,
+        save_path: str,
+        monitor: str = "val_aji",
+        mode: str = "max",
     ) -> None:
-        self.save_dir = save_dir
-        self.save_best_only = save_best_only
+        self.model = model
+        self.save_path = save_path
         self.monitor = monitor
-        self.filename_prefix = filename_prefix
         self.best_value: Optional[float] = None
-        self._is_better = (lambda a, b: a < b) if mode == "min" else (lambda a, b: a > b)
+        self._is_better = (lambda a, b: a > b) if mode == "max" else (lambda a, b: a < b)
         self.logger = get_logger(self.__class__.__name__)
-        ensure_dir(save_dir)
+        ensure_dir(os.path.dirname(os.path.abspath(save_path)))
 
     def on_epoch_end(self, info: Dict) -> None:
-        """Save checkpoint if criteria are met.
+        """Save checkpoint if the monitored metric improved.
 
         Args:
             info: Epoch info dict from Trainer.
@@ -137,25 +139,21 @@ class ModelCheckpoint(Callback):
         Returns:
             None always (checkpointing never stops training).
         """
-        epoch = info.get("epoch", 0)
-        val_losses = info.get("val", {})
-        current = val_losses.get(self.monitor)
+        val = info.get("val", {})
+        current = val.get(self.monitor)
 
-        should_save = not self.save_best_only
-        if self.save_best_only and current is not None:
-            if self.best_value is None or self._is_better(current, self.best_value):
-                self.best_value = current
-                should_save = True
+        if current is None:
+            return None
 
-        if should_save:
-            # model is accessed through the trainer; here we save what's passed
-            model = info.get("model")
-            if model is not None:
-                path = os.path.join(
-                    self.save_dir, f"{self.filename_prefix}_epoch{epoch:04d}.pth"
-                )
-                torch.save(model.state_dict(), path)
-                self.logger.info("Saved checkpoint: %s", path)
+        if self.best_value is None or self._is_better(current, self.best_value):
+            self.best_value = current
+            torch.save(self.model.state_dict(), self.save_path)
+            self.logger.info(
+                "Checkpoint saved: %s=%.4f -> %s",
+                self.monitor,
+                current,
+                self.save_path,
+            )
 
         return None
 
@@ -182,19 +180,27 @@ class LoggingCallback(Callback):
 
         train = info.get("train", {})
         val = info.get("val", {})
+        lr = info.get("lr")
 
-        parts = [f"Epoch {epoch}"]
+        parts = [f"Epoch {epoch:4d}"]
+        if lr is not None:
+            parts.append(f"lr={lr:.2e}")
         if train:
             parts.append(
-                f"train=[total={train.get('total', 0):.4f} "
+                f"train=[L={train.get('total', 0):.4f} "
                 f"dice={train.get('dice', 0):.4f} "
                 f"sdf={train.get('sdf', 0):.4f} "
                 f"bdry={train.get('boundary', 0):.4f}]"
             )
         if val:
-            parts.append(
-                f"val=[total={val.get('total', 0):.4f} "
-                f"dice={val.get('dice', 0):.4f}]"
-            )
+            aji = val.get("val_aji")
+            pq = val.get("val_pq")
+            val_str = f"val=[L={val.get('total', 0):.4f}"
+            if aji is not None:
+                val_str += f" AJI={aji:.4f}"
+            if pq is not None:
+                val_str += f" PQ={pq:.4f}"
+            val_str += "]"
+            parts.append(val_str)
         self.logger.info(" | ".join(parts))
         return None

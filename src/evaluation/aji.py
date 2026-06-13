@@ -8,6 +8,9 @@ Formula:
 
 where sigma(i) = argmax_j IoU(G_i, P_j) for each GT instance G_i,
 and the trailing sum covers predicted instances not matched to any GT.
+
+Canonical matching (Kumar et al. 2017): each predicted instance is used at
+most once. Once matched to a GT, it is removed from the available pool.
 """
 
 import numpy as np
@@ -21,9 +24,11 @@ def compute_aji_single(
 ) -> float:
     """Compute Aggregated Jaccard Index between predicted and GT instance maps.
 
-    Each GT instance is greedily matched to the predicted instance with the
-    highest IoU. Unmatched predicted instances contribute their full area
-    to the denominator as false positives.
+    Canonical matching: each GT instance is greedily matched to the unmatched
+    predicted instance with the highest IoU. Once a predicted instance is
+    matched it is removed from the pool and cannot be reused for other GT
+    instances. Unmatched predicted instances contribute their full area to the
+    denominator as false positives.
 
     Handles edge cases: empty predictions return 0.0; empty GT returns 0.0.
 
@@ -46,6 +51,7 @@ def compute_aji_single(
     intersect_sum = 0.0
     union_sum = 0.0
     matched_pred = set()
+    available_pred = list(pred_ids)  # shrinks as predictions are matched
 
     for gid in gt_ids:
         g_mask = gt_instance_map == gid
@@ -56,7 +62,7 @@ def compute_aji_single(
         best_intersect = 0.0
         best_union = 0.0
 
-        for pid in pred_ids:
+        for pid in available_pred:
             p_mask = pred_instance_map == pid
             intersect = (g_mask & p_mask).sum()
             if intersect == 0:
@@ -73,8 +79,9 @@ def compute_aji_single(
             intersect_sum += best_intersect
             union_sum += best_union
             matched_pred.add(best_pid)
+            available_pred.remove(best_pid)  # canonical: each prediction used at most once
         else:
-            # No matching prediction: GT instance contributes its area to union
+            # No matching prediction: GT instance area counted as false negative
             union_sum += g_area
 
     # Unmatched predictions are false positives

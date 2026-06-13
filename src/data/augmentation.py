@@ -10,7 +10,6 @@ raw image to maintain mathematical consistency between channels.
 
 from typing import Dict
 
-import albumentations as A
 import numpy as np
 
 __all__ = [
@@ -19,7 +18,7 @@ __all__ = [
 ]
 
 
-def get_geometric_transform(config: dict = None) -> A.Compose:
+def get_geometric_transform(config: dict = None):
     """Build the Tier 1 geometric augmentation pipeline.
 
     The returned transform supports additional_targets so it can be applied
@@ -36,6 +35,8 @@ def get_geometric_transform(config: dict = None) -> A.Compose:
     Returns:
         Albumentations Compose transform with additional_targets defined.
     """
+    import albumentations as A
+
     if config is not None:
         geo = config.get("augmentation", {}).get("geometric", {})
         hflip_p = geo.get("hflip_prob", 0.5)
@@ -104,6 +105,8 @@ def apply_photometric_to_raw(
         noise_prob = 0.3
         hue_limit, sat_limit = 10, 20
         hue_prob = 0.4
+
+    import albumentations as A
 
     img = raw_image.astype(np.float32)
     if img.max() > 1.0:

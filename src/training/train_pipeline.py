@@ -1,17 +1,7 @@
-"""Factory functions that wire a config dict into all training components.
+"""Factory functions that wire a per-experiment config into training components.
 
-Usage
------
-From Python:
-    from src.training.train_pipeline import run_training
-    from src.utils.config_loader import get_config
-
-    config = get_config('configs/experiment_1_ablation.yaml')
-    history = run_training(config)
-
-From the command line:
-    python train.py --config configs/experiment_1_ablation.yaml
-    python train.py --config configs/experiment_1_ablation.yaml --channels 0,1,2
+These are internal helpers used by scenario_runner.py. They are not part of
+the public API -- use run.py / run_scenario() as the entry point.
 """
 
 import os
@@ -25,30 +15,19 @@ from src.data.dataset import CryoNuSegDataset
 from src.losses.combined_loss import CombinedLoss
 from src.models.unet_base import UNetBase
 from src.models.unet_multihead import UNetMultiHead
-from src.training.callbacks import EarlyStopping, LoggingCallback, ModelCheckpoint
 from src.training.lr_scheduler import get_scheduler
-from src.training.trainer import Trainer
-from src.utils.io import ensure_dir
 from src.utils.logger import get_logger
-from src.utils.seed import set_seed
-
-__all__ = [
-    "build_dataloaders",
-    "build_model",
-    "build_loss",
-    "build_optimizer",
-    "run_training",
-]
 
 logger = get_logger("train_pipeline")
 
 
 class _BaselineWrapper(nn.Module):
-    """Wraps UNetBase to return a predictions dict.
+    """Wraps UNetBase to return the predictions dict expected by Trainer/CombinedLoss.
 
-    UNetBase returns a plain tensor; CombinedLoss and Trainer expect a dict
-    with keys 'semantic', 'sdf', 'boundary'. This wrapper bridges the gap
-    so model.type='base' works with the same Trainer as model.type='multihead'.
+    UNetBase returns a plain tensor; CombinedLoss expects
+    {"semantic", "sdf", "boundary"}. This wrapper fills in zero tensors for
+    the heads the baseline doesn't have. predictions_to_instances detects zero
+    SDF and falls back to DT-watershed on the semantic head.
     """
 
     def __init__(self, model: UNetBase) -> None:
@@ -61,86 +40,110 @@ class _BaselineWrapper(nn.Module):
         return {"semantic": semantic, "sdf": zeros, "boundary": zeros}
 
 
-def build_dataloaders(config: dict) -> Tuple[DataLoader, DataLoader]:
-    """Build train and val DataLoaders from config.
-
-    Reads model.channels for channel selection and data.data_fraction for
-    training set subsampling (used in Experiment 2).
+def build_dataloader(
+    config: dict,
+    split: str,
+    data_fraction: float = 1.0,
+) -> DataLoader:
+    """Build a single DataLoader for the given split.
 
     Args:
-        config: Full config dict from get_config().
+        config: Per-experiment config dict.
+        split: "train", "val", or "test".
+        data_fraction: Fraction of train samples to use (train split only).
 
     Returns:
-        Tuple of (train_loader, val_loader).
+        Configured DataLoader.
     """
     train_cfg = config.get("training", {})
     model_cfg = config.get("model", {})
     data_cfg = config.get("data", {})
+    aug_cfg = config.get("augmentation", {})
 
+    input_mode: str = model_cfg.get("input", "channels")
     channels: List[int] = model_cfg.get("channels", list(range(6)))
-    data_fraction: float = data_cfg.get("data_fraction", 1.0)
     batch_size: int = train_cfg.get("batch_size", 8)
     num_workers: int = train_cfg.get("num_workers", 0)
+    synthetic_mode: bool = data_cfg.get("synthetic_mode", False)
+    synthetic_size: int = data_cfg.get("synthetic_size", 64)
+    synthetic_count: int = data_cfg.get("synthetic_count", 8)
+    on_the_fly: bool = aug_cfg.get("recompute_channels_on_the_fly", True)
 
-    repo_root = os.path.abspath(".")
+    fraction = data_fraction if split == "train" else 1.0
+    shuffle = split == "train"
 
-    train_ds = CryoNuSegDataset(
-        root=repo_root,
-        split="train",
+    ds = CryoNuSegDataset(
+        root=os.path.abspath("."),
+        split=split,
         config=config,
         channels=channels,
-        data_fraction=data_fraction,
-    )
-    val_ds = CryoNuSegDataset(
-        root=repo_root,
-        split="test",
-        config=config,
-        channels=channels,
+        input_mode=input_mode,
+        on_the_fly=on_the_fly,
+        synthetic_mode=synthetic_mode,
+        synthetic_size=synthetic_size,
+        synthetic_count=synthetic_count,
+        data_fraction=fraction,
     )
 
-    train_loader = DataLoader(
-        train_ds,
+    return DataLoader(
+        ds,
         batch_size=batch_size,
-        shuffle=True,
+        shuffle=shuffle,
         num_workers=num_workers,
         pin_memory=torch.cuda.is_available(),
     )
-    val_loader = DataLoader(
-        val_ds,
-        batch_size=batch_size,
-        shuffle=False,
-        num_workers=num_workers,
+
+
+def build_dataloaders(config: dict, data_fraction: float = 1.0) -> Tuple[DataLoader, DataLoader]:
+    """Build train and val DataLoaders from config.
+
+    Args:
+        config: Per-experiment config dict.
+        data_fraction: Fraction of training samples to use.
+
+    Returns:
+        (train_loader, val_loader).
+    """
+    return (
+        build_dataloader(config, "train", data_fraction),
+        build_dataloader(config, "val"),
     )
-    return train_loader, val_loader
 
 
 def build_model(config: dict) -> nn.Module:
     """Build model from config.
 
-    model.type controls the architecture:
-        "multihead"  ->  UNetMultiHead (proposed, 3 output heads)
-        "base"       ->  UNetBase wrapped in _BaselineWrapper (1 head)
+    model.type:  "multihead" (proposed) | "base" (baseline wrapper)
+    model.input: "channels" | "rgb"
+    model.channels: list of int (used when input="channels")
 
-    model.channels controls the input:
-        in_channels is set automatically to len(model.channels).
+    in_channels is computed automatically:
+      "channels" -> len(model.channels)
+      "rgb"      -> 3
 
     Args:
-        config: Full config dict.
+        config: Per-experiment config dict.
 
     Returns:
-        nn.Module ready to call forward() on.
+        nn.Module ready for forward().
     """
     model_cfg = config.get("model", {})
     model_type: str = model_cfg.get("type", "multihead").lower()
+    input_mode: str = model_cfg.get("input", "channels")
     channels: List[int] = model_cfg.get("channels", list(range(6)))
-    in_channels: int = len(channels)
+
+    if input_mode == "rgb":
+        in_channels = 3
+    else:
+        in_channels = len(channels)
+
     base_filters: int = model_cfg.get("base_filters", 64)
     num_levels: int = model_cfg.get("num_levels", 4)
     use_bn: bool = model_cfg.get("use_batch_norm", True)
 
     logger.info(
-        "Model: type=%s  channels=%s  in_channels=%d",
-        model_type, channels, in_channels,
+        "Model: type=%s  input=%s  channels=%s  in_channels=%d",
+        model_type, input_mode, channels if input_mode == "channels" else "rgb", in_channels,
     )
 
     if model_type == "base":
@@ -164,7 +167,7 @@ def build_loss(config: dict) -> nn.Module:
     """Build CombinedLoss from config.
 
     Args:
-        config: Full config dict.
+        config: Per-experiment config dict.
 
     Returns:
         CombinedLoss instance.
@@ -180,17 +183,14 @@ def build_loss(config: dict) -> nn.Module:
     )
 
 
-def build_optimizer(
-    model: nn.Module, config: dict
-) -> torch.optim.Optimizer:
+def build_optimizer(model: nn.Module, config: dict) -> torch.optim.Optimizer:
     """Build optimizer from config.
 
-    Supports 'adam' and 'sgd'. Reads all optimizer hyperparameters from
-    the training section of config.
+    Supports "adam" and "sgd".
 
     Args:
         model: The model whose parameters will be optimized.
-        config: Full config dict.
+        config: Per-experiment config dict.
 
     Returns:
         Configured optimizer.
@@ -203,93 +203,9 @@ def build_optimizer(
         return torch.optim.Adam(
             model.parameters(),
             lr=lr,
-            betas=(
-                train_cfg.get("adam_beta1", 0.9),
-                train_cfg.get("adam_beta2", 0.999),
-            ),
+            betas=(train_cfg.get("adam_beta1", 0.9), train_cfg.get("adam_beta2", 0.999)),
             eps=train_cfg.get("adam_eps", 1e-8),
         )
     if opt_name == "sgd":
-        return torch.optim.SGD(
-            model.parameters(), lr=lr, momentum=0.9, weight_decay=1e-4
-        )
-    raise ValueError(
-        f"Unknown optimizer '{opt_name}'. Supported: 'adam', 'sgd'."
-    )
-
-
-def run_training(config: dict) -> Dict[str, list]:
-    """Wire all components from config and run the full training loop.
-
-    This is the single entry point for any training run. All setup
-    (dataset, model, loss, optimizer, scheduler, callbacks) is derived
-    from the config dict, so swapping experiments only requires a
-    different config file.
-
-    Args:
-        config: Full config dict, typically from get_config().
-
-    Returns:
-        History dict with per-epoch loss lists, e.g.:
-            {
-              "train_total": [...],
-              "val_total":   [...],
-              "train_dice":  [...],
-              ...
-            }
-    """
-    train_cfg = config.get("training", {})
-
-    set_seed(train_cfg.get("seed", 42))
-
-    logger.info("Building dataloaders...")
-    train_loader, val_loader = build_dataloaders(config)
-    logger.info(
-        "Train: %d samples | Val: %d samples",
-        len(train_loader.dataset),
-        len(val_loader.dataset),
-    )
-
-    logger.info("Building model...")
-    model = build_model(config)
-    n_params = sum(p.numel() for p in model.parameters())
-    logger.info("Total parameters: %s", f"{n_params:,}")
-
-    loss_fn = build_loss(config)
-    optimizer = build_optimizer(model, config)
-    scheduler = get_scheduler(optimizer, config)
-
-    checkpoint_dir = train_cfg.get("checkpoint_dir", "outputs/checkpoints")
-    ensure_dir(checkpoint_dir)
-    ensure_dir(train_cfg.get("log_dir", "outputs/logs"))
-
-    callbacks = [
-        EarlyStopping(
-            patience=train_cfg.get("early_stopping_patience", 20),
-            monitor="total",
-            mode="min",
-        ),
-        ModelCheckpoint(
-            save_dir=checkpoint_dir,
-            save_best_only=True,
-            monitor="total",
-        ),
-        LoggingCallback(log_every=1),
-    ]
-
-    trainer = Trainer(
-        model=model,
-        train_loader=train_loader,
-        val_loader=val_loader,
-        loss_fn=loss_fn,
-        optimizer=optimizer,
-        config=config,
-        callbacks=callbacks,
-        scheduler=scheduler,
-    )
-
-    logger.info("Starting training...")
-    history = trainer.train()
-    logger.info("Training complete.")
-
-    return history
+        return torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9, weight_decay=1e-4)
+    raise ValueError(f"Unknown optimizer '{opt_name}'. Supported: 'adam', 'sgd'.")

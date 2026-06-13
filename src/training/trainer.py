@@ -3,41 +3,26 @@
 import logging
 from typing import Callable, Dict, List, Optional
 
+import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
+from src.evaluation import compute_all_metrics_single
+from src.inference.watershed_postprocess import predictions_to_instances
 from src.utils.logger import get_logger
 
-__all__ = [
-    "train_one_step",
-    "validate_one_step",
-    "train_one_epoch",
-    "validate",
-    "Trainer",
-]
+__all__ = ["Trainer"]
 
 
-def train_one_step(
+def _train_one_step(
     model: nn.Module,
     batch: Dict[str, torch.Tensor],
     loss_fn: nn.Module,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
 ) -> Dict[str, float]:
-    """Perform a single forward pass, backward pass, and optimizer step.
-
-    Args:
-        model: The neural network in training mode.
-        batch: Dict with keys "image", "semantic_mask", "sdf", "boundary".
-        loss_fn: Combined loss module. Expects (predictions, targets) dicts.
-        optimizer: Optimizer with zeroed gradients (zero_grad called here).
-        device: Device to move batch tensors to.
-
-    Returns:
-        Dict of loss component values as Python floats (detached):
-        "total", "dice", "sdf", "boundary".
-    """
+    """Single forward/backward/optimizer step. Internal use only."""
     model.train()
     optimizer.zero_grad()
 
@@ -56,38 +41,7 @@ def train_one_step(
     return {k: v.item() for k, v in loss_dict.items()}
 
 
-def validate_one_step(
-    model: nn.Module,
-    batch: Dict[str, torch.Tensor],
-    loss_fn: nn.Module,
-    device: torch.device,
-) -> Dict[str, float]:
-    """Perform a single forward pass for validation (no backward).
-
-    Args:
-        model: The neural network in eval mode.
-        batch: Dict with keys "image", "semantic_mask", "sdf", "boundary".
-        loss_fn: Combined loss module.
-        device: Device to move batch tensors to.
-
-    Returns:
-        Dict of loss component values as Python floats.
-    """
-    model.eval()
-    with torch.no_grad():
-        image = batch["image"].to(device)
-        targets = {
-            "semantic_mask": batch["semantic_mask"].to(device),
-            "sdf": batch["sdf"].to(device),
-            "boundary": batch["boundary"].to(device),
-        }
-        predictions = model(image)
-        loss_dict = loss_fn(predictions, targets)
-
-    return {k: v.item() for k, v in loss_dict.items()}
-
-
-def train_one_epoch(
+def _train_one_epoch(
     model: nn.Module,
     dataloader: DataLoader,
     loss_fn: nn.Module,
@@ -95,78 +49,104 @@ def train_one_epoch(
     device: torch.device,
     callbacks: Optional[List] = None,
 ) -> Dict[str, float]:
-    """Train the model for one full epoch over the dataloader.
-
-    Aggregates loss components by averaging over all batches.
-
-    Args:
-        model: The neural network.
-        dataloader: Training DataLoader.
-        loss_fn: Combined loss module.
-        optimizer: Optimizer instance.
-        device: Device for computation.
-        callbacks: Optional list of Callback instances. Each batch calls
-                   on_batch_end(batch_losses).
-
-    Returns:
-        Dict of averaged loss values for the epoch:
-        "total", "dice", "sdf", "boundary".
-    """
+    """Train one epoch and return averaged loss components. Internal use only."""
     accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
-    num_batches = 0
+    n = 0
 
     for batch in dataloader:
-        step_losses = train_one_step(model, batch, loss_fn, optimizer, device)
+        step_losses = _train_one_step(model, batch, loss_fn, optimizer, device)
         for k in accum:
             accum[k] += step_losses.get(k, 0.0)
-        num_batches += 1
+        n += 1
 
         if callbacks:
             for cb in callbacks:
                 if hasattr(cb, "on_batch_end"):
                     cb.on_batch_end(step_losses)
 
-    if num_batches == 0:
+    if n == 0:
         return accum
-    return {k: v / num_batches for k, v in accum.items()}
+    return {k: v / n for k, v in accum.items()}
 
 
-def validate(
+def _validate(
     model: nn.Module,
     dataloader: DataLoader,
     loss_fn: nn.Module,
     device: torch.device,
+    config: dict,
 ) -> Dict[str, float]:
-    """Run validation over the full dataloader and return averaged losses.
+    """Validation pass returning both loss components and instance metrics.
+
+    For each batch computes:
+      - Loss components ("total", "dice", "sdf", "boundary")
+      - Per-image AJI, PQ, SQ, RQ, Dice, BoundaryF1 (averaged over images)
+
+    Instance metrics use val_aji, val_pq, ... keys to distinguish from loss components.
 
     Args:
-        model: The neural network.
-        dataloader: Validation DataLoader.
+        model: Neural network in eval mode.
+        dataloader: Validation DataLoader. Batches must include "instance_mask".
         loss_fn: Combined loss module.
-        device: Device for computation.
+        device: Computation device.
+        config: Full config dict. Passed to predictions_to_instances for postprocessing.
 
     Returns:
-        Dict of averaged validation loss values:
-        "total", "dice", "sdf", "boundary".
+        Dict with keys: "total", "dice", "sdf", "boundary" (losses),
+        plus "val_aji", "val_pq", "val_sq", "val_rq", "val_dice", "val_boundary_f1".
     """
-    accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
-    num_batches = 0
+    loss_accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
+    metric_accum: Dict[str, float] = {
+        "val_aji": 0.0, "val_pq": 0.0, "val_sq": 0.0, "val_rq": 0.0,
+        "val_dice": 0.0, "val_boundary_f1": 0.0,
+    }
+    n_batches = 0
+    n_images = 0
 
-    for batch in dataloader:
-        step_losses = validate_one_step(model, batch, loss_fn, device)
-        for k in accum:
-            accum[k] += step_losses.get(k, 0.0)
-        num_batches += 1
+    model.eval()
+    with torch.no_grad():
+        for batch in dataloader:
+            image = batch["image"].to(device)
+            targets = {
+                "semantic_mask": batch["semantic_mask"].to(device),
+                "sdf": batch["sdf"].to(device),
+                "boundary": batch["boundary"].to(device),
+            }
+            predictions = model(image)
+            loss_dict = loss_fn(predictions, targets)
 
-    if num_batches == 0:
-        return accum
-    return {k: v / num_batches for k, v in accum.items()}
+            for k in loss_accum:
+                loss_accum[k] += loss_dict[k].item()
+            n_batches += 1
+
+            # Per-image instance metrics
+            bs = image.shape[0]
+            for b in range(bs):
+                pred_b = {k: v[b : b + 1] for k, v in predictions.items()}
+                gt_inst = batch["instance_mask"][b].numpy()
+
+                try:
+                    pred_inst = predictions_to_instances(pred_b, config)
+                    m = compute_all_metrics_single(pred_inst, gt_inst)
+                    metric_accum["val_aji"] += m["aji"]
+                    metric_accum["val_pq"] += m["pq"]
+                    metric_accum["val_sq"] += m["sq"]
+                    metric_accum["val_rq"] += m["rq"]
+                    metric_accum["val_dice"] += m["dice"]
+                    metric_accum["val_boundary_f1"] += m["boundary_f1"]
+                except Exception:
+                    pass  # keep accumulating; partial failures don't abort epoch
+                n_images += 1
+
+    result = {k: v / max(1, n_batches) for k, v in loss_accum.items()}
+    result.update({k: v / max(1, n_images) for k, v in metric_accum.items()})
+    return result
 
 
 class Trainer:
     """High-level training orchestrator.
 
-    Wraps the low-level functions into a full training loop with
+    Wraps the training and validation loops into a full training pipeline with
     optional callbacks, LR scheduling, and metric logging.
 
     Args:
@@ -175,8 +155,7 @@ class Trainer:
         val_loader: DataLoader for validation data. If None, skips validation.
         loss_fn: Combined loss module.
         optimizer: Optimizer instance.
-        config: Configuration dict. Reads training.max_epochs,
-                training.early_stopping_patience, training.device.
+        config: Configuration dict. Reads training.max_epochs, training.device.
         callbacks: Optional list of Callback instances.
         scheduler: Optional LR scheduler updated at the end of each epoch.
     """
@@ -205,13 +184,26 @@ class Trainer:
         train_cfg = config.get("training", {})
         self.max_epochs: int = train_cfg.get("max_epochs", 100)
         device_str: str = train_cfg.get("device", "cpu")
-        self.device = torch.device(device_str if torch.cuda.is_available() or device_str == "cpu" else "cpu")
+        self.device = torch.device(
+            device_str if torch.cuda.is_available() or device_str == "cpu" else "cpu"
+        )
         self.model.to(self.device)
 
         self.history: Dict[str, List[float]] = {
-            "train_total": [], "train_dice": [], "train_sdf": [], "train_boundary": [],
-            "val_total": [], "val_dice": [], "val_sdf": [], "val_boundary": [],
+            # Training loss components
+            "train_loss": [], "train_dice_loss": [], "train_sdf_loss": [], "train_boundary_loss": [],
+            # Validation loss components
+            "val_loss": [], "val_dice_loss": [], "val_sdf_loss": [], "val_boundary_loss": [],
+            # Validation instance metrics (used for early stopping and checkpointing)
+            "val_aji": [], "val_pq": [], "val_sq": [], "val_rq": [],
+            "val_dice": [], "val_boundary_f1": [],
         }
+
+    def _current_lr(self) -> Optional[float]:
+        try:
+            return self.optimizer.param_groups[0]["lr"]
+        except (IndexError, KeyError):
+            return None
 
     def train(self) -> Dict[str, List[float]]:
         """Run the full training loop for max_epochs epochs.
@@ -224,44 +216,50 @@ class Trainer:
                 if hasattr(cb, "on_epoch_start"):
                     cb.on_epoch_start(epoch)
 
-            train_losses = train_one_epoch(
+            train_losses = _train_one_epoch(
                 self.model, self.train_loader, self.loss_fn,
                 self.optimizer, self.device, self.callbacks,
             )
 
-            val_losses: Dict[str, float] = {}
+            val_results: Dict[str, float] = {}
             if self.val_loader is not None:
-                val_losses = validate(
-                    self.model, self.val_loader, self.loss_fn, self.device
+                val_results = _validate(
+                    self.model, self.val_loader, self.loss_fn, self.device, self.config
                 )
 
-            for k in ["total", "dice", "sdf", "boundary"]:
-                self.history[f"train_{k}"].append(train_losses.get(k, 0.0))
-                if val_losses:
-                    self.history[f"val_{k}"].append(val_losses.get(k, 0.0))
+            # Record training losses
+            self.history["train_loss"].append(train_losses.get("total", 0.0))
+            self.history["train_dice_loss"].append(train_losses.get("dice", 0.0))
+            self.history["train_sdf_loss"].append(train_losses.get("sdf", 0.0))
+            self.history["train_boundary_loss"].append(train_losses.get("boundary", 0.0))
+
+            if val_results:
+                self.history["val_loss"].append(val_results.get("total", 0.0))
+                self.history["val_dice_loss"].append(val_results.get("dice", 0.0))
+                self.history["val_sdf_loss"].append(val_results.get("sdf", 0.0))
+                self.history["val_boundary_loss"].append(val_results.get("boundary", 0.0))
+                for mk in ("val_aji", "val_pq", "val_sq", "val_rq", "val_dice", "val_boundary_f1"):
+                    self.history[mk].append(val_results.get(mk, 0.0))
 
             if self.scheduler is not None:
-                if hasattr(self.scheduler, "step"):
-                    if hasattr(self.scheduler, "metrics"):
-                        self.scheduler.step(val_losses.get("total", 0.0))
-                    else:
-                        self.scheduler.step()
+                if hasattr(self.scheduler, "metrics"):
+                    self.scheduler.step(val_results.get("total", 0.0))
+                else:
+                    self.scheduler.step()
 
-            epoch_info = {"train": train_losses, "val": val_losses, "epoch": epoch}
+            lr = self._current_lr()
+            epoch_info = {
+                "epoch": epoch,
+                "train": train_losses,
+                "val": val_results,
+                "lr": lr,
+            }
             stop = False
             for cb in self.callbacks:
                 if hasattr(cb, "on_epoch_end"):
                     result = cb.on_epoch_end(epoch_info)
                     if result == "stop":
                         stop = True
-
-            self.logger.info(
-                "Epoch %d/%d | train_loss=%.4f%s",
-                epoch,
-                self.max_epochs,
-                train_losses.get("total", 0.0),
-                f" | val_loss={val_losses.get('total', 0.0):.4f}" if val_losses else "",
-            )
 
             if stop:
                 self.logger.info("Early stopping triggered at epoch %d.", epoch)
