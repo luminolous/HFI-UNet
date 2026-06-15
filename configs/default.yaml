@@ -3,14 +3,23 @@
 # under their "base:" section; per-experiment overrides go in "experiments[].overrides:".
 
 data:
+  # CryoNuSeg v4 (Kaggle) layout:
+  #   data/raw/cryonuseg/tissue images/  -> 30 H&E images (.tif, 512x512)
+  #   data/raw/cryonuseg/label masks/    -> 30 instance masks (.tif, uint16)
   raw_dir: "data/raw/cryonuseg"
   processed_dir: "data/processed"
   splits_dir: "data/splits"
+  # 512x512 image with patch_size=256, stride=128 -> 3x3 grid = 9 patches per image.
   patch_size: 256
   patch_stride: 128
-  num_train: 21          # 7 organs x 3 images (after val carve-out)
-  num_val: 3             # 1 organ x 3 images (Cervix)
-  num_test: 6            # 2 unseen organs x 3 images (Bladder, Thyroid)
+  # Default cross-organ split (see notebooks/02_preprocess_dataset.ipynb to edit):
+  #   train (7 organs): AdrenalGland, Larynx, LymphNodes, Mediastinum,
+  #                     Pancreas, Pleura, Thymus
+  #   val   (1 organ):  ThyroidGland
+  #   test  (2 organs): Skin, Testes
+  num_train: 189         # 7 organs x 3 images x 9 patches
+  num_val: 27            # 1 organ x 3 images x 9 patches
+  num_test: 54           # 2 organs x 3 images x 9 patches
   data_fraction: 1.0     # fraction of train patches to use (Experiment 2)
   synthetic_mode: false  # set true for smoke test (no real data needed)
   synthetic_size: 64

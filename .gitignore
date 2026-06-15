@@ -16,7 +16,17 @@ env/
 ENV/
 
 # Dataset
-
+data/raw/cryonuseg/distance maps
+data/raw/cryonuseg/Imagj_zips
+data/raw/cryonuseg/label masks
+data/raw/cryonuseg/label masks modify
+data/raw/cryonuseg/mask binary
+data/raw/cryonuseg/mask binary without border
+data/raw/cryonuseg/mask binary without border erode
+data/raw/cryonuseg/overlay_save_path
+data/raw/cryonuseg/tissue images
+data/raw/cryonuseg/weighted_maps
+data/raw/cryonuseg/weighted_maps_erode
 
 # Outputs (generated, not tracked)
 outputs/

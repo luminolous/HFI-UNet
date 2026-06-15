@@ -121,17 +121,29 @@ pip install -r requirements.txt
 
 ## Dataset
 
-Download [CryoNuSeg](https://github.com/masih4/CryoNuSeg) and place it in the repository:
+Download the [CryoNuSeg v4 release on Kaggle](https://www.kaggle.com/datasets/ipateam/segmentation-of-nuclei-in-cryosectioned-he-images) and place it in the repository:
 
 ```
 data/
 └── raw/
     └── cryonuseg/
-        ├── image/     <-- H&E images (.png or .tif)
-        └── label/     <-- matching instance mask files
+        ├── tissue images/    <-- 30 H&E images (.tif, 512x512, RGB)
+        ├── label masks/      <-- 30 instance masks (.tif, uint16, multi-instance)
+        ├── mask binary/      <-- (not used) binary masks
+        └── ...               <-- other folders (distance maps, overlays, ...) ignored
 ```
 
-**About the dataset:** 30 cryosectioned H&E images from 10 organs (3 images per organ). The standard train/test split uses 24 images from 8 organs for training and 6 images from 2 held-out organs for testing. This cross-organ split tests generalization to unseen tissue types.
+**About the dataset:** 30 cryosectioned H&E images from 10 organs (3 images per organ). Filenames follow `Human_<Organ>_<NN>.tif`.
+
+**Default cross-organ split** (used by `notebooks/02_preprocess_dataset.ipynb`):
+
+| Split | Organs | Images | Patches (256x256, stride 128) |
+|---|---|---|---|
+| Train | AdrenalGland, Larynx, LymphNodes, Mediastinum, Pancreas, Pleura, Thymus | 21 | 189 |
+| Val   | ThyroidGland | 3 | 27 |
+| Test  | Skin, Testes | 6 | 54 |
+
+This cross-organ split tests generalization to unseen tissue types. To change the split, edit the `TRAIN_ORGANS`, `VAL_ORGANS`, `TEST_ORGANS` constants at the top of `notebooks/02_preprocess_dataset.ipynb` and re-run the notebook.
 
 > The `data/` directory is gitignored. You need to place the dataset locally before running any training notebooks.
 
