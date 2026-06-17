@@ -1,7 +1,8 @@
-"""Training module: trainer, callbacks, scheduler, and pipeline factory.
+"""Training module: trainer, callbacks, scheduler, and scenario runner.
 
-Entry point: run.py -> run_scenario() -> scenario_runner.py
-Internal helpers (build_*, Trainer) are not part of the public API.
+Public entry points:
+    run_scenario(scenario_cfg, resume=True)  -- launch one full scenario from a notebook or script.
+    Trainer                                  -- lower-level per-seed orchestrator.
 """
 
 from src.training.callbacks import (
@@ -15,10 +16,13 @@ from src.training.lr_scheduler import (
     get_plateau_scheduler,
     get_scheduler,
 )
+from src.training.scenario_runner import aggregate_all_scenarios, run_scenario
 from src.training.trainer import Trainer
 
 __all__ = [
-    # high-level trainer
+    # high-level entry points
+    "run_scenario",
+    "aggregate_all_scenarios",
     "Trainer",
     # callbacks
     "Callback",

@@ -51,19 +51,22 @@ from src.utils.seed import set_seed
 
 logger = get_logger("scenario_runner")
 
-__all__ = ["run_scenario"]
+__all__ = ["run_scenario", "aggregate_all_scenarios"]
 
 
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def run_scenario(scenario_config: dict) -> dict:
+def run_scenario(scenario_config: dict, resume: bool = True) -> dict:
     """Run all experiments x seeds in a scenario, aggregate, report, and save.
 
     Args:
         scenario_config: Expanded scenario dict from load_scenario_config().
             Keys: "scenario", "seeds", "base", "experiments".
+        resume: If True (default), skip any (experiment, seed) combination where
+            both best.pth and test_metrics.json already exist on disk. Metrics
+            are loaded from the existing JSON so summaries still aggregate them.
 
     Returns:
         Summary dict mapping experiment name to per-metric (mean, std) dicts.
@@ -80,7 +83,8 @@ def run_scenario(scenario_config: dict) -> dict:
     logger.info("=" * 60)
     logger.info("SCENARIO: %s", scenario_name)
     logger.info("  %s", scenario.get("description", ""))
-    logger.info("  Experiments: %d  |  Seeds: %s", len(experiments), seeds)
+    logger.info("  Experiments: %d  |  Seeds: %s  |  resume=%s",
+                len(experiments), seeds, resume)
     logger.info("  Output: %s", output_root)
     logger.info("=" * 60)
 
@@ -106,12 +110,35 @@ def run_scenario(scenario_config: dict) -> dict:
         exp_start = time.time()
 
         for k, seed in enumerate(seeds):
+            seed_output_dir = os.path.join(exp_output_dir, f"seed_{seed}")
+            ensure_dir(seed_output_dir)
+
+            # Resume check: skip if checkpoint AND test metrics already on disk
+            ckpt_path = os.path.join(seed_output_dir, "best.pth")
+            metrics_path = os.path.join(seed_output_dir, "test_metrics.json")
+            if resume and os.path.isfile(ckpt_path) and os.path.isfile(metrics_path):
+                logger.info("")
+                logger.info(
+                    "=== SEED %d  (%d/%d)  [SKIP -- best.pth + test_metrics.json exist] ===",
+                    seed, k + 1, len(seeds),
+                )
+                with open(metrics_path, "r", encoding="utf-8") as f:
+                    cached_metrics = json.load(f)
+                history_path = os.path.join(seed_output_dir, "history.json")
+                cached_history = {}
+                if os.path.isfile(history_path):
+                    with open(history_path, "r", encoding="utf-8") as f:
+                        cached_history = json.load(f)
+                seed_results.append({
+                    "history": cached_history,
+                    "test_metrics": cached_metrics,
+                })
+                continue
+
             logger.info("")
             logger.info(
                 "=== SEED %d  (%d/%d) ===", seed, k + 1, len(seeds)
             )
-            seed_output_dir = os.path.join(exp_output_dir, f"seed_{seed}")
-            ensure_dir(seed_output_dir)
 
             seed_start = time.time()
             result = _run_one_seed(exp_config, seed, seed_output_dir, exp_name, scenario_name)
@@ -443,3 +470,61 @@ def _save_summary(
 
     logger.info("Saved summary to: %s", output_root)
     logger.info("  summary.json, summary.csv, per_seed_metrics.json")
+
+
+# ---------------------------------------------------------------------------
+# Cross-scenario aggregation (notebook helper)
+# ---------------------------------------------------------------------------
+
+def aggregate_all_scenarios(outputs_root: str = "outputs") -> str:
+    """Scan outputs/*/summary.json and return a markdown comparison table.
+
+    Designed for notebook display via IPython.display.Markdown(...). Skips
+    directories that do not contain a summary.json (e.g. smoke_test, figures).
+
+    Args:
+        outputs_root: Directory containing scenario subdirectories.
+
+    Returns:
+        Markdown string with one table per scenario.
+    """
+    if not os.path.isdir(outputs_root):
+        return f"_No outputs directory at `{outputs_root}`._"
+
+    metric_keys = ("aji", "pq", "sq", "rq", "dice", "boundary_f1")
+    metric_labels = ("AJI", "PQ", "SQ", "RQ", "Dice", "BF1")
+
+    sections: List[str] = []
+    scenario_dirs = sorted(
+        d for d in os.listdir(outputs_root)
+        if os.path.isdir(os.path.join(outputs_root, d))
+    )
+
+    for scenario_name in scenario_dirs:
+        summary_path = os.path.join(outputs_root, scenario_name, "summary.json")
+        if not os.path.isfile(summary_path):
+            continue
+        with open(summary_path, "r", encoding="utf-8") as f:
+            summary = json.load(f)
+        if not summary:
+            continue
+
+        header = "| Experiment | " + " | ".join(metric_labels) + " |"
+        sep    = "|---|" + "|".join(["---"] * len(metric_labels)) + "|"
+        rows: List[str] = []
+        for exp_name, agg in summary.items():
+            cells = [exp_name]
+            for k in metric_keys:
+                m = agg.get(k, {}).get("mean", float("nan"))
+                s = agg.get(k, {}).get("std", float("nan"))
+                cells.append(f"{m:.3f} +- {s:.3f}")
+            rows.append("| " + " | ".join(cells) + " |")
+
+        sections.append(
+            f"### {scenario_name}\n\n" + "\n".join([header, sep, *rows])
+        )
+
+    if not sections:
+        return f"_No scenario summaries found under `{outputs_root}`._"
+
+    return "\n\n".join(sections)

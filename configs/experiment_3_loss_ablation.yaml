@@ -3,8 +3,8 @@
 # Tests 8 loss weight combinations on the proposed architecture (6ch multihead).
 # Isolates contribution of each loss component: Dice, SDF regression, Boundary.
 #
-# Run: python run.py --config configs/experiment_3_loss_ablation.yaml
-# Results: notebooks/07_experiment_3_loss_ablation.ipynb
+# All values inherit from configs/default.yaml. Only deltas appear here.
+# Launched from notebooks/run_experiments.ipynb.
 
 scenario:
   name: "exp3_loss_ablation"
@@ -13,25 +13,7 @@ scenario:
 
 seeds: [42, 123, 2024, 7, 99]
 
-base:
-  model:
-    type: "multihead"
-    input: "channels"
-    channels: [0, 1, 2, 3, 4, 5]
-    base_filters: 64
-    num_levels: 4
-    use_batch_norm: true
-  data:
-    data_fraction: 1.0
-  augmentation:
-    recompute_channels_on_the_fly: true
-  training:
-    max_epochs: 200
-    early_stopping_patience: 20
-    batch_size: 8
-    monitor_metric: "val_aji"
-  evaluation:
-    metrics: ["aji", "pq", "dice", "boundary_f1"]
+# base: (empty) - inherit defaults (already multihead + 6 channels)
 
 experiments:
 
@@ -61,12 +43,11 @@ experiments:
     overrides:
       loss: {dice_weight: 0.0, sdf_weight: 0.5, boundary_weight: 0.5}
 
-  # Full three-component combinations
+  # Equal-weight three-component
   - name: "equal_weight"
     overrides:
       loss: {dice_weight: 0.33, sdf_weight: 0.33, boundary_weight: 0.33}
 
-  # Proposed weights (reference point)
+  # Proposed weights (reference point) - inherits default 0.4/0.4/0.2
   - name: "proposed"
-    overrides:
-      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
+    overrides: {}

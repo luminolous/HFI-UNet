@@ -175,7 +175,7 @@ The smoke test completes in about 10 seconds and produces a full set of output a
 
 ## Running Experiments
 
-There are **4 experiments**, each answering a different research question. Each experiment is launched with a single bash command. The runner automatically trains all variants across 5 seeds and saves a mean ± std summary.
+There are **4 experiments**, each answering a different research question. The runner trains all variants across all seeds defined in the config and writes a mean ± std summary.
 
 ### Preparation (do once)
 
@@ -190,65 +190,58 @@ source .venv/bin/activate    # Linux / macOS
 jupyter notebook notebooks/02_preprocess_dataset.ipynb
 ```
 
----
+### Launching the experiments
 
-### Experiment 1 - Architecture Ablation (RQ1)
+**Primary entry point:** [`notebooks/run_experiments.ipynb`](notebooks/run_experiments.ipynb). One cell per scenario. Internally calls:
 
-**Question:** Does injecting Hessian features as a multi-channel input significantly improve segmentation accuracy?
+```python
+from src.training import run_scenario
+from src.utils.config_loader import load_scenario_config
 
-**Contents:** 4 architectures (grayscale baseline, RGB baseline, SDF baseline, proposed 6ch) x 5 seeds
-
-```bash
-bash scripts/run_experiment1.sh
+run_scenario(load_scenario_config('configs/experiment_1_architecture.yaml'))
 ```
 
-| Configuration | Input | Loss |
+**For headless / SSH / background runs**, the CLI is equivalent:
+
+```bash
+python run.py --config configs/experiment_1_architecture.yaml
+# or under nohup for long jobs
+mkdir -p logs
+nohup python run.py --config configs/experiment_2_data_efficiency.yaml > logs/exp2.log 2>&1 &
+```
+
+Training is **resume-aware**: if `seed_<N>/best.pth` and `test_metrics.json` already exist on disk, that seed is skipped and its metrics are reused. Delete the seed folder to force a rerun.
+
+### The four scenarios
+
+| # | Scenario | Question | Runs | Config |
+|---|---|---|---|---|
+| 1 | Architecture ablation (RQ1) | Does multi-channel Hessian injection help? | 4 x 5 = 20 | `configs/experiment_1_architecture.yaml` |
+| 2 | Data efficiency (RQ2) | Does geometric prior need less data? | 8 x 5 = 40 | `configs/experiment_2_data_efficiency.yaml` |
+| 3 | Loss ablation (RQ3) | Which loss components matter? | 8 x 5 = 40 | `configs/experiment_3_loss_ablation.yaml` |
+| 4 | Channel ablation (RQ4) | Which Hessian channels matter? | 6 x 5 = 30 | `configs/experiment_4_channel_ablation.yaml` |
+
+**Estimated time** (GPU): Exp1 ~1-2 h, Exp2 ~2-4 h, Exp3 ~2-4 h, Exp4 ~1.5-3 h.
+
+#### Exp1 - Architecture Ablation
+
+| Variant | Input | Loss |
 |---|---|---|
 | `baseline1_unet_gray_dice` | Grayscale | Dice |
 | `baseline2_unet_rgb_dice` | RGB 3ch | Dice |
 | `baseline3_unet_sdf` | Grayscale | Dice + SDF |
 | `proposed_6ch_full` | **6-channel Hessian** | Dice + SDF + Boundary |
 
-- **Config:** `configs/experiment_1_architecture.yaml`
-- **Output:** `outputs/exp1_architecture/`
-- **Results notebook:** `notebooks/05_experiment_1_architecture.ipynb`
-- **Estimated time:** CPU ~8-12 h | GPU ~1-2 h
+#### Exp2 - Data Efficiency
 
----
-
-### Experiment 2 - Data Efficiency (RQ2)
-
-**Question:** Does the geometric prior reduce the amount of labeled training data needed to reach a given performance level?
-
-**Contents:** 2 methods x 4 data fractions (25%, 50%, 75%, 100%) x 5 seeds = 40 runs
-
-```bash
-bash scripts/run_experiment2.sh
-```
-
-| Method | Data Fraction |
+| Method | Data Fractions |
 |---|---|
 | `baseline_rgb_frac{X}` | 0.25 / 0.50 / 0.75 / 1.00 |
 | `proposed_6ch_frac{X}` | 0.25 / 0.50 / 0.75 / 1.00 |
 
-- **Config:** `configs/experiment_2_data_efficiency.yaml`
-- **Output:** `outputs/exp2_data_efficiency/`
-- **Results notebook:** `notebooks/06_experiment_2_data_efficiency.ipynb`
-- **Estimated time:** CPU ~15-24 h | GPU ~2-4 h
+#### Exp3 - Loss Function Ablation
 
----
-
-### Experiment 3 - Loss Function Ablation (RQ3)
-
-**Question:** How much does each loss component contribute to boundary localization precision?
-
-**Contents:** 8 loss weight combinations (dice/sdf/boundary) x 5 seeds = 40 runs
-
-```bash
-bash scripts/run_experiment3.sh
-```
-
-| Configuration | Dice | SDF | Boundary |
+| Variant | Dice | SDF | Boundary |
 |---|---|---|---|
 | `dice_only` | 1.0 | 0.0 | 0.0 |
 | `sdf_only` | 0.0 | 1.0 | 0.0 |
@@ -259,56 +252,16 @@ bash scripts/run_experiment3.sh
 | `equal_weight` | 0.33 | 0.33 | 0.33 |
 | `proposed` | **0.4** | **0.4** | **0.2** |
 
-- **Config:** `configs/experiment_3_loss_ablation.yaml`
-- **Output:** `outputs/exp3_loss_ablation/`
-- **Results notebook:** `notebooks/07_experiment_3_loss_ablation.ipynb`
-- **Estimated time:** CPU ~15-24 h | GPU ~2-4 h
+#### Exp4 - Channel Ablation
 
----
-
-### Experiment 4 - Channel Ablation (RQ4)
-
-**Question:** How much does each Hessian channel incrementally contribute to segmentation performance?
-
-**Contents:** 6 progressive channel subsets x 5 seeds = 30 runs
-
-```bash
-bash scripts/run_experiment4.sh
-```
-
-| Configuration | Channels | Description |
+| Variant | Channels | Description |
 |---|---|---|
 | `ch1` | `[0]` | H&E grayscale only |
 | `ch1_2` | `[0,1]` | + Local Maxima |
 | `ch1_2_3` | `[0,1,2]` | + **Saddle Points** (key novelty) |
 | `ch1_4` | `[0,1,2,3]` | + Hessian Determinant |
 | `ch1_5` | `[0,1,2,3,4]` | + SDF Approximation |
-| `ch1_6` | `[0,1,2,3,4,5]` | All 6 channels (full proposed) |
-
-- **Config:** `configs/experiment_4_channel_ablation.yaml`
-- **Output:** `outputs/exp4_channel_ablation/`
-- **Results notebook:** `notebooks/08_experiment_4_channel_ablation.ipynb`
-- **Estimated time:** CPU ~10-18 h | GPU ~1.5-3 h
-
----
-
-### Running All Experiments Sequentially
-
-```bash
-bash scripts/run_experiment1.sh && \
-bash scripts/run_experiment2.sh && \
-bash scripts/run_experiment3.sh && \
-bash scripts/run_experiment4.sh
-```
-
-Or run in the background with logging:
-
-```bash
-mkdir -p logs
-nohup bash scripts/run_experiment1.sh > logs/exp1.log 2>&1 &
-nohup bash scripts/run_experiment2.sh > logs/exp2.log 2>&1 &
-# etc.
-```
+| `ch1_6` | `[0,1,2,3,4,5]` | All 6 channels (proposed) |
 
 ---
 
@@ -341,12 +294,9 @@ outputs/
 | 00 | `00_setup_and_explore.ipynb` | Check environment and dataset structure |
 | 01 | `01_visualize_channels.ipynb` | **Pilot test**: visualize all 6 channels on a real image |
 | 02 | `02_preprocess_dataset.ipynb` | Preprocess the dataset (run once before any experiment) |
-| 05 | `05_experiment_1_architecture.ipynb` | How to run Exp1 + read and plot results |
-| 06 | `06_experiment_2_data_efficiency.ipynb` | How to run Exp2 + AJI vs data fraction curves |
-| 07 | `07_experiment_3_loss_ablation.ipynb` | How to run Exp3 + loss combination heatmap |
-| 08 | `08_experiment_4_channel_ablation.ipynb` | How to run Exp4 + incremental contribution curves |
+| -- | `run_experiments.ipynb`       | **Primary**: launch all 4 scenarios + render plots and tables |
 
-> Notebooks 05-08 only **read results** from the JSON files produced by `run.py`. Training is not run inside the notebooks.
+> `run_experiments.ipynb` calls `run_scenario()` directly in the kernel process -- no bash, no subprocess. The CLI (`python run.py --config ...`) is available for headless / background runs.
 
 ---
 
@@ -359,32 +309,30 @@ HFI-UNet/
 ├── requirements.txt
 │
 ├── configs/
-│   ├── default.yaml                      <- all default hyperparameters
-│   ├── experiment_1_architecture.yaml    <- scenario config for Exp1
-│   ├── experiment_2_data_efficiency.yaml <- scenario config for Exp2
-│   ├── experiment_3_loss_ablation.yaml   <- scenario config for Exp3
-│   └── experiment_4_channel_ablation.yaml <- scenario config for Exp4
+│   ├── default.yaml                       <- ALL hyperparameters live here (single source of truth)
+│   ├── experiment_1_architecture.yaml     <- scenario deltas for Exp1 (only what differs)
+│   ├── experiment_2_data_efficiency.yaml  <- scenario deltas for Exp2
+│   ├── experiment_3_loss_ablation.yaml    <- scenario deltas for Exp3
+│   └── experiment_4_channel_ablation.yaml <- scenario deltas for Exp4
 │
-├── scripts/
-│   ├── run_experiment1.sh                <- run Exp1 (all variants x 5 seeds)
-│   ├── run_experiment2.sh
-│   ├── run_experiment3.sh
-│   └── run_experiment4.sh
-│
-├── src/                                  <- all source code
+├── src/                                   <- all source code
 │   ├── utils/          <- config loading, logging, file I/O, random seed
 │   ├── data/           <- preprocessing, SDF generation, augmentation, Dataset class
 │   ├── features/       <- Hessian analysis and 6-channel builder (main contribution)
 │   ├── models/         <- UNetBase (baseline) and UNetMultiHead (proposed)
 │   ├── losses/         <- DiceLoss, SDFLoss, BoundaryLoss, CombinedLoss
-│   ├── training/       <- Trainer, callbacks, LR scheduler, scenario runner
+│   ├── training/       <- Trainer, scenario_runner (run_scenario), callbacks, schedulers
 │   ├── inference/      <- prediction and watershed post-processing
 │   ├── evaluation/     <- AJI, PQ, Dice, Boundary F1
 │   └── visualization/  <- channel plots, prediction overlays, result figures
 │
-├── notebooks/          <- visualization and result-reading notebooks
-├── docs/               <- research plan and changelog
+├── notebooks/
+│   ├── 00_setup_and_explore.ipynb         <- env + dataset structure check
+│   ├── 01_visualize_channels.ipynb        <- pilot test: visualize 6-channel Hessian tensor
+│   ├── 02_preprocess_dataset.ipynb        <- preprocess CryoNuSeg into data/processed/ (run once)
+│   └── run_experiments.ipynb              <- launch all 4 scenarios + plot results
 │
+├── docs/               <- research plan and changelog
 ├── data/               <- gitignored; place CryoNuSeg here
 └── outputs/            <- gitignored; checkpoints and experiment results saved here
 ```

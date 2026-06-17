@@ -1,5 +1,44 @@
 # CHANGELOG
 
+## Refactor: Notebook-First Pipeline + Resume
+
+### Entry point change
+
+- New primary entry point: `notebooks/run_experiments.ipynb`. One cell per
+  scenario calls `run_scenario(load_scenario_config(path))` directly in the
+  kernel process. Pattern mirrors `BioNER-DS/notebooks/run_experiments.ipynb`.
+- `python run.py --config ...` CLI retained for headless / SSH / background runs.
+- Deleted `scripts/run_experiment{1..4}.sh` and `scripts/generate_notebooks.py`
+  (stale skeleton generator). The whole `scripts/` directory was removed.
+- Deleted result-reading notebooks `notebooks/05..08`. Their content (plots,
+  tables, training curves) is merged into the single `run_experiments.ipynb`.
+
+### Resume-from-checkpoint
+
+- `run_scenario(cfg, resume=True)` now skips any (experiment, seed) where both
+  `seed_<N>/best.pth` and `seed_<N>/test_metrics.json` exist on disk. The
+  cached metrics are loaded so the cross-seed aggregation is still complete.
+- Delete a seed folder to force a rerun. Resume is on by default.
+
+### Cross-scenario aggregator
+
+- New: `src.training.aggregate_all_scenarios(outputs_root='outputs')` returns
+  a markdown string with one table per scenario summary. Rendered inline in
+  the notebook via `IPython.display.Markdown(...)`.
+
+### Config slimming
+
+- Scenario YAMLs (`configs/experiment_*.yaml`) now contain only deltas from
+  `configs/default.yaml`. The `base:` block is empty or near-empty in each;
+  per-experiment `overrides:` contain only what truly differs.
+
+### Public API
+
+- `src.training` now exports `run_scenario` and `aggregate_all_scenarios`.
+- Notebook imports: `from src.training import run_scenario, aggregate_all_scenarios`.
+
+---
+
 ## Refactor: Pipeline Overhaul (Parts A-D)
 
 ### Bug Fixes

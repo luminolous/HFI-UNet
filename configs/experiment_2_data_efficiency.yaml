@@ -4,10 +4,10 @@
 # Val and test splits are always the full fixed set regardless of data_fraction.
 #
 # Metric: epoch-to-target AJI (target = 0.9 x mean test AJI of baseline_rgb @ fraction=1.0)
-# Computed automatically by the notebook from saved history.json files.
+# Computed automatically from saved history.json files.
 #
-# Run: python run.py --config configs/experiment_2_data_efficiency.yaml
-# Results: notebooks/06_experiment_2_data_efficiency.ipynb
+# All values inherit from configs/default.yaml. Only deltas appear here.
+# Launched from notebooks/run_experiments.ipynb.
 
 scenario:
   name: "exp2_data_efficiency"
@@ -16,71 +16,45 @@ scenario:
 
 seeds: [42, 123, 2024, 7, 99]
 
-base:
-  augmentation:
-    recompute_channels_on_the_fly: true
-  training:
-    max_epochs: 200
-    early_stopping_patience: 20
-    batch_size: 8
-    monitor_metric: "val_aji"
-  evaluation:
-    metrics: ["aji", "pq", "dice", "boundary_f1"]
+# base: (empty) - inherit defaults
 
 experiments:
 
-  # baseline_rgb at 25% data
   - name: "baseline_rgb_frac0.25"
     overrides:
       model: {type: "base", input: "rgb"}
-      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
-      data: {data_fraction: 0.25}
+      loss:  {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data:  {data_fraction: 0.25}
 
-  # baseline_rgb at 50% data
   - name: "baseline_rgb_frac0.50"
     overrides:
       model: {type: "base", input: "rgb"}
-      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
-      data: {data_fraction: 0.50}
+      loss:  {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data:  {data_fraction: 0.50}
 
-  # baseline_rgb at 75% data
   - name: "baseline_rgb_frac0.75"
     overrides:
       model: {type: "base", input: "rgb"}
-      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
-      data: {data_fraction: 0.75}
+      loss:  {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      data:  {data_fraction: 0.75}
 
-  # baseline_rgb at 100% data (reference for epoch-to-target AJI computation)
+  # Reference for epoch-to-target AJI computation
   - name: "baseline_rgb_frac1.00"
     overrides:
       model: {type: "base", input: "rgb"}
-      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
-      data: {data_fraction: 1.00}
+      loss:  {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
 
-  # proposed_6ch at 25% data
   - name: "proposed_6ch_frac0.25"
     overrides:
-      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
-      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
       data: {data_fraction: 0.25}
 
-  # proposed_6ch at 50% data
   - name: "proposed_6ch_frac0.50"
     overrides:
-      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
-      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
       data: {data_fraction: 0.50}
 
-  # proposed_6ch at 75% data
   - name: "proposed_6ch_frac0.75"
     overrides:
-      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
-      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
       data: {data_fraction: 0.75}
 
-  # proposed_6ch at 100% data
   - name: "proposed_6ch_frac1.00"
-    overrides:
-      model: {type: "multihead", input: "channels", channels: [0,1,2,3,4,5]}
-      loss: {dice_weight: 0.4, sdf_weight: 0.4, boundary_weight: 0.2}
-      data: {data_fraction: 1.00}
+    overrides: {}
