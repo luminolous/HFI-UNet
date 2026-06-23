@@ -6,11 +6,17 @@ Nuclear Segmentation for Computational Pathology." IEEE TBME.
 Formula:
     AJI = sum_i |G_i ∩ P_sigma(i)| / (sum_i |G_i ∪ P_sigma(i)| + sum_j |P_j|)
 
-where sigma(i) = argmax_j IoU(G_i, P_j) for each GT instance G_i,
-and the trailing sum covers predicted instances not matched to any GT.
+This implementation uses the "AJI+" variant (greedy, unique-prediction):
+each GT instance is matched, in ascending-id order, to the available
+predicted instance with the highest IoU, and a predicted instance can be
+matched to at most one GT (it is then removed from the pool). This is the
+matching used by HoVer-Net and most modern baselines, NOT the strictly
+canonical Kumar 2017 rule (which may reuse a prediction across GTs). Report
+this variant explicitly when comparing against other methods.
 
-Canonical matching (Kumar et al. 2017): each predicted instance is used at
-most once. Once matched to a GT, it is removed from the available pool.
+The computation is vectorized via a per-instance intersection table
+(no per-pair full-image boolean ops), but the matching semantics and the
+resulting score are identical to the straightforward greedy loop.
 """
 
 import numpy as np
@@ -24,11 +30,12 @@ def compute_aji_single(
 ) -> float:
     """Compute Aggregated Jaccard Index between predicted and GT instance maps.
 
-    Canonical matching: each GT instance is greedily matched to the unmatched
-    predicted instance with the highest IoU. Once a predicted instance is
-    matched it is removed from the pool and cannot be reused for other GT
-    instances. Unmatched predicted instances contribute their full area to the
-    denominator as false positives.
+    Greedy "AJI+" matching: each GT instance (ascending id order) is matched to
+    the unmatched predicted instance with the highest IoU. Ties go to the
+    lowest predicted id. A matched prediction is removed from the pool.
+    Unmatched predictions contribute their full area to the denominator as
+    false positives; unmatched GTs contribute their full area as false
+    negatives.
 
     Handles edge cases: empty predictions return 0.0; empty GT returns 0.0.
 
@@ -45,49 +52,52 @@ def compute_aji_single(
     pred_ids = np.unique(pred_instance_map)
     pred_ids = pred_ids[pred_ids != 0]
 
-    if len(gt_ids) == 0 or len(pred_ids) == 0:
+    n_gt = len(gt_ids)
+    n_pred = len(pred_ids)
+    if n_gt == 0 or n_pred == 0:
         return 0.0
+
+    # Relabel to contiguous 1..n indices (0 = background), preserving the
+    # ascending id order so greedy tie-breaking matches the naive loop.
+    gt_remap = np.zeros(int(gt_instance_map.max()) + 1, dtype=np.int64)
+    gt_remap[gt_ids] = np.arange(1, n_gt + 1)
+    pred_remap = np.zeros(int(pred_instance_map.max()) + 1, dtype=np.int64)
+    pred_remap[pred_ids] = np.arange(1, n_pred + 1)
+
+    gt_idx = gt_remap[gt_instance_map]      # (H, W) in 0..n_gt
+    pred_idx = pred_remap[pred_instance_map]  # (H, W) in 0..n_pred
+
+    gt_area = np.bincount(gt_idx.ravel(), minlength=n_gt + 1)[1:]      # (n_gt,)
+    pred_area = np.bincount(pred_idx.ravel(), minlength=n_pred + 1)[1:]  # (n_pred,)
+
+    # Intersection table over foreground-overlap pixels only.
+    overlap = (gt_idx > 0) & (pred_idx > 0)
+    pair_codes = (gt_idx[overlap] - 1) * n_pred + (pred_idx[overlap] - 1)
+    inter_flat = np.bincount(pair_codes, minlength=n_gt * n_pred)
+    inter = inter_flat.reshape(n_gt, n_pred).astype(np.float64)
+
+    # Union table; IoU 0 where there is no intersection.
+    union = gt_area[:, None] + pred_area[None, :] - inter
+    iou = np.where(inter > 0, inter / union, 0.0)
 
     intersect_sum = 0.0
     union_sum = 0.0
-    matched_pred = set()
-    available_pred = list(pred_ids)  # shrinks as predictions are matched
+    matched_pred = np.zeros(n_pred, dtype=bool)
 
-    for gid in gt_ids:
-        g_mask = gt_instance_map == gid
-        g_area = g_mask.sum()
-
-        best_iou = 0.0
-        best_pid = -1
-        best_intersect = 0.0
-        best_union = 0.0
-
-        for pid in available_pred:
-            p_mask = pred_instance_map == pid
-            intersect = (g_mask & p_mask).sum()
-            if intersect == 0:
-                continue
-            union = (g_mask | p_mask).sum()
-            iou = intersect / union
-            if iou > best_iou:
-                best_iou = iou
-                best_pid = pid
-                best_intersect = intersect
-                best_union = union
-
-        if best_pid != -1:
-            intersect_sum += best_intersect
-            union_sum += best_union
-            matched_pred.add(best_pid)
-            available_pred.remove(best_pid)  # canonical: each prediction used at most once
+    for g in range(n_gt):
+        row_iou = iou[g].copy()
+        row_iou[matched_pred] = 0.0          # only unmatched predictions
+        best_p = int(np.argmax(row_iou))
+        if row_iou[best_p] > 0.0:
+            intersect_sum += inter[g, best_p]
+            union_sum += union[g, best_p]
+            matched_pred[best_p] = True
         else:
-            # No matching prediction: GT instance area counted as false negative
-            union_sum += g_area
+            # No overlapping prediction: GT counted as a false negative.
+            union_sum += gt_area[g]
 
-    # Unmatched predictions are false positives
-    for pid in pred_ids:
-        if pid not in matched_pred:
-            union_sum += (pred_instance_map == pid).sum()
+    # Unmatched predictions are false positives.
+    union_sum += pred_area[~matched_pred].sum()
 
     if union_sum < 1e-8:
         return 0.0

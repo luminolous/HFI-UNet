@@ -38,14 +38,14 @@ experiments:
     overrides:
       model: {channels: [0, 1, 2]}
 
-  - name: "ch1_4"
+  - name: "ch1_2_3_4"
     overrides:
       model: {channels: [0, 1, 2, 3]}
 
-  - name: "ch1_5"
+  - name: "ch1_2_3_4_5"
     overrides:
       model: {channels: [0, 1, 2, 3, 4]}
 
   # Full proposed 6-channel input
-  - name: "ch1_6"
+  - name: "ch1_2_3_4_5_6"
     overrides: {}

@@ -10,10 +10,41 @@ __all__ = [
     "mask_to_sdf",
     "instance_mask_to_sdf",
     "mask_to_boundary",
+    "instance_mask_to_boundary",
 ]
 
 
-def mask_to_sdf(binary_mask: np.ndarray) -> np.ndarray:
+def _normalize_sdf(sdf: np.ndarray, max_distance: float = None) -> np.ndarray:
+    """Normalize a raw SDF (in pixels) to [-1, 1].
+
+    Two modes:
+      max_distance is None (per-image): divide by the per-image max absolute
+          distance. Scale differs between patches (legacy behaviour).
+      max_distance is a float (fixed-distance): divide by a fixed pixel
+          distance, then clip. Scale is physically consistent across patches.
+          A pixel that lies max_distance pixels from the nearest boundary
+          maps to +-1. Interacts with inference.watershed_threshold_abs.
+
+    Args:
+        sdf: Raw SDF in pixels (negative inside, positive outside).
+        max_distance: Fixed pixel distance mapping to +-1, or None for
+                      per-image min-max scaling.
+
+    Returns:
+        Float32 array with values in [-1, 1].
+    """
+    if max_distance is not None:
+        if max_distance < 1e-8:
+            return np.zeros_like(sdf, dtype=np.float32)
+        return np.clip(sdf / float(max_distance), -1.0, 1.0).astype(np.float32)
+
+    max_abs = np.abs(sdf).max()
+    if max_abs < 1e-8:
+        return np.zeros_like(sdf, dtype=np.float32)
+    return np.clip(sdf / max_abs, -1.0, 1.0).astype(np.float32)
+
+
+def mask_to_sdf(binary_mask: np.ndarray, max_distance: float = None) -> np.ndarray:
     """Compute a normalized Signed Distance Function from a binary mask.
 
     The SDF is negative inside the foreground region, positive outside,
@@ -26,6 +57,8 @@ def mask_to_sdf(binary_mask: np.ndarray) -> np.ndarray:
     Args:
         binary_mask: 2D boolean or integer array with shape (H, W).
                      Non-zero values are treated as foreground.
+        max_distance: Fixed pixel distance mapping to +-1 (consistent scale
+                      across patches). If None, uses per-image min-max scaling.
 
     Returns:
         Float32 array with shape (H, W) and values in [-1, 1].
@@ -44,14 +77,12 @@ def mask_to_sdf(binary_mask: np.ndarray) -> np.ndarray:
     # negative inside nucleus, positive outside (SDF convention)
     sdf = dist_outside - dist_inside
 
-    max_abs = np.abs(sdf).max()
-    if max_abs < 1e-8:
-        return np.zeros_like(sdf, dtype=np.float32)
-    sdf = sdf / max_abs
-    return np.clip(sdf, -1.0, 1.0).astype(np.float32)
+    return _normalize_sdf(sdf, max_distance=max_distance)
 
 
-def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
+def instance_mask_to_sdf(
+    instance_mask: np.ndarray, max_distance: float = None
+) -> np.ndarray:
     """Compute a combined SDF from an instance segmentation map.
 
     For each pixel: negative if inside any nucleus, positive if background.
@@ -73,6 +104,8 @@ def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
     Args:
         instance_mask: 2D integer array with shape (H, W). Background is 0;
                        each nucleus has a unique positive integer label.
+        max_distance: Fixed pixel distance mapping to +-1 (consistent scale
+                      across patches). If None, uses per-image min-max scaling.
 
     Returns:
         Float32 array with shape (H, W) and values in [-1, 1].
@@ -91,10 +124,7 @@ def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
 
     if len(instance_ids) == 0:
         outside = distance_transform_edt(np.ones_like(instance_mask))
-        max_v = outside.max()
-        if max_v < 1e-8:
-            return np.zeros(instance_mask.shape, dtype=np.float32)
-        return np.clip(outside / max_v, -1.0, 1.0).astype(np.float32)
+        return _normalize_sdf(outside.astype(np.float64), max_distance=max_distance)
 
     # Initialize to +inf so every per-instance SDF (which is finite) overwrites it.
     # Background pixels end up with the minimum positive distance to any nucleus.
@@ -108,11 +138,7 @@ def instance_mask_to_sdf(instance_mask: np.ndarray) -> np.ndarray:
         sdf_i = dist_out - dist_in                     # negative inside, positive outside
         combined = np.minimum(combined, sdf_i)
 
-    max_abs = np.abs(combined).max()
-    if max_abs < 1e-8:
-        return np.zeros_like(combined, dtype=np.float32)
-    combined = combined / max_abs
-    return np.clip(combined, -1.0, 1.0).astype(np.float32)
+    return _normalize_sdf(combined, max_distance=max_distance)
 
 
 def mask_to_boundary(
@@ -141,4 +167,44 @@ def mask_to_boundary(
     mask = (binary_mask > 0).astype(bool)
     eroded = binary_erosion(mask, iterations=thickness)
     boundary = mask & ~eroded
+    return boundary.astype(np.float32)
+
+
+def instance_mask_to_boundary(
+    instance_mask: np.ndarray, thickness: int = 1
+) -> np.ndarray:
+    """Extract a boundary map that preserves seams between touching instances.
+
+    Unlike mask_to_boundary (which collapses instances to a single semantic
+    mask first), this erodes each instance independently and unions the
+    results. The gap between two touching nuclei therefore appears as a
+    boundary pixel for both, which is exactly the signal the boundary head
+    and saddle-point channel are meant to learn.
+
+    Args:
+        instance_mask: 2D integer array with shape (H, W). Background is 0;
+                       each nucleus has a unique positive integer label.
+        thickness: Number of erosion iterations per instance, controlling
+                   boundary width.
+
+    Returns:
+        Float32 array with shape (H, W). Boundary pixels are 1.0, others 0.0.
+
+    Raises:
+        ValueError: If input is not 2D.
+    """
+    if instance_mask.ndim != 2:
+        raise ValueError(
+            f"Expected 2D instance mask, got shape {instance_mask.shape}"
+        )
+
+    instance_ids = np.unique(instance_mask)
+    instance_ids = instance_ids[instance_ids != 0]
+
+    boundary = np.zeros(instance_mask.shape, dtype=bool)
+    for iid in instance_ids:
+        inst = instance_mask == iid
+        eroded = binary_erosion(inst, iterations=thickness)
+        boundary |= inst & ~eroded
+
     return boundary.astype(np.float32)

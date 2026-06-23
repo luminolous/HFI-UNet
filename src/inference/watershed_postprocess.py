@@ -266,9 +266,15 @@ def predictions_to_instances(
 ) -> np.ndarray:
     """Unified postprocessing that handles both SDF-based and semantic-only models.
 
-    If the predicted SDF is non-trivial (max abs > 1e-6), uses SDF-based watershed
-    via postprocess_to_instances. Otherwise falls back to distance-transform
-    watershed on the semantic mask (for baseline models whose SDF is zero).
+    The branch is selected by inference.postprocess in config:
+        "sdf":      always SDF-based watershed (postprocess_to_instances).
+        "semantic": always distance-transform watershed on the semantic mask
+                    (semantic_to_instances). Use for variants whose SDF head is
+                    not trained (e.g. loss-ablation runs with sdf_weight=0),
+                    where the SDF output is noise rather than zero.
+        "auto"      (default): SDF-based if the SDF is non-trivial
+                    (max abs > 1e-6), else semantic fallback. Safe for baseline
+                    models whose SDF head emits exact zeros.
 
     Args:
         predictions: Dict with keys "sdf" and "semantic". Tensors of shape
@@ -278,16 +284,22 @@ def predictions_to_instances(
     Returns:
         Integer array with shape (H, W). Each nucleus is a unique label.
     """
+    mode = config.get("inference", {}).get("postprocess", "auto")
+
     sdf_t = predictions["sdf"]
     if isinstance(sdf_t, torch.Tensor):
         sdf_np = sdf_t.squeeze().cpu().numpy().astype(np.float32)
     else:
         sdf_np = np.squeeze(sdf_t).astype(np.float32)
 
-    if np.abs(sdf_np).max() > 1e-6:
+    use_sdf = (
+        mode == "sdf"
+        or (mode == "auto" and np.abs(sdf_np).max() > 1e-6)
+    )
+    if use_sdf:
         return postprocess_to_instances(predictions, config)
 
-    # Baseline fallback: semantic mask to instances
+    # Semantic-mask path (mode="semantic", or auto with zero SDF)
     sem_t = predictions["semantic"]
     if isinstance(sem_t, torch.Tensor):
         sem_np = sem_t.squeeze().cpu().numpy().astype(np.float32)

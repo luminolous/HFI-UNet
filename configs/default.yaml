@@ -12,14 +12,20 @@ data:
   # 512x512 image with patch_size=256, stride=128 -> 3x3 grid = 9 patches per image.
   patch_size: 256
   patch_stride: 128
+  # Test patches use a non-overlapping stride (= patch_size) so overlapping
+  # patches do not inflate the test-set sample count / leak statistics.
+  # Train/val keep patch_stride (overlap) for more training samples.
+  test_patch_stride: 256
   # Default cross-organ split (see notebooks/02_preprocess_dataset.ipynb to edit):
   #   train (7 organs): AdrenalGland, Larynx, LymphNodes, Mediastinum,
   #                     Pancreas, Pleura, Thymus
   #   val   (1 organ):  ThyroidGland
   #   test  (2 organs): Skin, Testes
+  # Informational only (code uses len(dataset), not these). With stride 128:
+  # 512x512 -> 3x3 = 9 patches/image. Test uses stride 256 -> 2x2 = 4 patches/image.
   num_train: 189         # 7 organs x 3 images x 9 patches
   num_val: 27            # 1 organ x 3 images x 9 patches
-  num_test: 54           # 2 organs x 3 images x 9 patches
+  num_test: 24           # 2 organs x 3 images x 4 patches (non-overlap stride)
   data_fraction: 1.0     # fraction of train patches to use (Experiment 2)
   synthetic_mode: false  # set true for smoke test (no real data needed)
   synthetic_size: 64
@@ -31,6 +37,10 @@ preprocessing:
   blue_weight: 0.7
   green_weight: 0.1
   red_weight: 0.2
+  # Fixed pixel distance mapping to SDF +-1. Gives a consistent physical scale
+  # across patches (a pixel this far from a boundary saturates to +-1).
+  # Interacts with inference.watershed_threshold_abs (a fraction of this scale).
+  sdf_max_distance: 20
 
 features:
   hessian_sigma: 1.0
@@ -91,7 +101,8 @@ training:
   adam_beta2: 0.999
   adam_eps: 1.0e-8
   lr_scheduler: "cosine"
-  cosine_t_max: 50
+  # Set equal to max_epochs for a single smooth cosine decay (no warm restart).
+  cosine_t_max: 200
   plateau_patience: 10
   plateau_factor: 0.5
   early_stopping_patience: 20
@@ -101,6 +112,10 @@ training:
   seed: 42
 
 inference:
+  # Instance extraction path: "auto" (SDF if non-trivial, else semantic mask),
+  # "sdf" (always SDF watershed), or "semantic" (always DT-watershed on the
+  # semantic mask). Use "semantic" for variants whose SDF head is untrained.
+  postprocess: "auto"
   sdf_threshold: 0.0
   watershed_min_distance: 5
   watershed_threshold_abs: 0.3

@@ -79,6 +79,7 @@ class CryoNuSegDataset(Dataset):
         synthetic_size: int = 64,
         synthetic_count: int = 8,
         data_fraction: float = 1.0,
+        subset_seed: Optional[int] = None,
     ) -> None:
         super().__init__()
         if split not in self.SPLIT_FILES:
@@ -95,13 +96,18 @@ class CryoNuSegDataset(Dataset):
         self.synthetic_size = synthetic_size
         self.synthetic_count = synthetic_count
         self.data_fraction = max(0.0, min(1.0, data_fraction))
+        self.subset_seed = subset_seed
 
         if not synthetic_mode:
             self._validate_data_dir()
             all_ids = self._load_split_ids()
             if split == "train" and self.data_fraction < 1.0:
                 n = max(1, int(len(all_ids) * self.data_fraction))
-                all_ids = all_ids[:n]
+                # Resample the subset per seed so different seeds see different
+                # training subsets (otherwise across-seed variance is biased low).
+                rng = np.random.default_rng(self.subset_seed)
+                idx = np.sort(rng.choice(len(all_ids), size=n, replace=False))
+                all_ids = [all_ids[i] for i in idx]
             self.sample_ids = all_ids
         else:
             self.sample_ids = list(range(synthetic_count))

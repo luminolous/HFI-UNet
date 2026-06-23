@@ -159,7 +159,7 @@ def run_scenario(scenario_config: dict, resume: bool = True) -> dict:
             "Experiment '%s' done in %.1fs.", exp_name, exp_elapsed
         )
 
-    summary = _aggregate_and_report(all_results, scenario_name, output_root, experiments)
+    summary = _aggregate_and_report(all_results, scenario_name, output_root, experiments, seeds)
     return summary
 
 
@@ -185,7 +185,7 @@ def _run_one_seed(
     train_cfg = config.get("training", {})
     data_fraction = data_cfg.get("data_fraction", 1.0)
 
-    train_loader = build_dataloader(config, "train", data_fraction)
+    train_loader = build_dataloader(config, "train", data_fraction, seed=seed)
     val_loader = build_dataloader(config, "val")
 
     n_train = len(train_loader.dataset)
@@ -378,6 +378,7 @@ def _aggregate_and_report(
     scenario_name: str,
     output_root: str,
     experiments: list,
+    seeds: list,
 ) -> dict:
     """Aggregate seed results, print summary table, save CSVs/JSONs."""
     logger.info("")
@@ -401,7 +402,7 @@ def _aggregate_and_report(
         summary[exp_name] = agg
         per_seed[exp_name] = [
             {"seed": sd, **r["test_metrics"]}
-            for sd, r in zip(all_results.get("_seeds", []), seed_results)
+            for sd, r in zip(seeds, seed_results)
         ]
 
     # Print table

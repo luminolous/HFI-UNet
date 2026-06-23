@@ -17,10 +17,14 @@ seeds: [42, 123, 2024, 7, 99]
 
 experiments:
 
-  # Single-component baselines
+  # Single-component baselines.
+  # Variants with sdf_weight=0 leave the SDF head untrained, so its output is
+  # noise (not zero). Force the semantic-mask watershed path so instance
+  # extraction does not seed from that noise; this keeps the ablation fair.
   - name: "dice_only"
     overrides:
       loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+      inference: {postprocess: "semantic"}
 
   - name: "sdf_only"
     overrides:
@@ -29,6 +33,7 @@ experiments:
   - name: "boundary_only"
     overrides:
       loss: {dice_weight: 0.0, sdf_weight: 0.0, boundary_weight: 1.0}
+      inference: {postprocess: "semantic"}
 
   # Two-component combinations
   - name: "dice_sdf"
@@ -38,6 +43,7 @@ experiments:
   - name: "dice_boundary"
     overrides:
       loss: {dice_weight: 0.5, sdf_weight: 0.0, boundary_weight: 0.5}
+      inference: {postprocess: "semantic"}
 
   - name: "sdf_boundary"
     overrides:

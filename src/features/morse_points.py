@@ -26,7 +26,9 @@ def detect_local_maxima(
 
     A pixel is a local maximum candidate when both Hessian eigenvalues are
     strictly below the threshold (indicating concavity in all directions)
-    AND the pixel is a regional maximum of the image within its neighborhood.
+    AND the pixel is a strict regional maximum of the image within its
+    neighborhood (greater than every neighbor, excluding itself). The strict
+    comparison avoids flagging entire flat plateaus as maxima.
 
     Args:
         lambda_1: Larger eigenvalue array with shape (H, W).
@@ -49,8 +51,12 @@ def detect_local_maxima(
         raise ValueError("All input arrays must have the same shape.")
 
     concave = (lambda_1 < threshold) & (lambda_2 < threshold)
-    local_max_img = maximum_filter(image, size=neighborhood)
-    is_regional_max = image >= local_max_img
+    # Strict regional maximum: compare against the max of the neighborhood
+    # EXCLUDING the center pixel, so flat regions are not all flagged.
+    footprint = np.ones((neighborhood, neighborhood), dtype=bool)
+    footprint[neighborhood // 2, neighborhood // 2] = False
+    neighbor_max = maximum_filter(image, footprint=footprint)
+    is_regional_max = image > neighbor_max
     result = (concave & is_regional_max).astype(np.float32)
     return result
 

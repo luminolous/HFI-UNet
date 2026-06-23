@@ -10,6 +10,7 @@ from src.data.preprocessing import (
     normalize_to_unit_range,
 )
 from src.data.sdf_generation import (
+    instance_mask_to_boundary,
     instance_mask_to_sdf,
     mask_to_boundary,
     mask_to_sdf,
@@ -26,6 +27,7 @@ __all__ = [
     "mask_to_sdf",
     "instance_mask_to_sdf",
     "mask_to_boundary",
+    "instance_mask_to_boundary",
     # augmentation
     "get_geometric_transform",
     "apply_photometric_to_raw",

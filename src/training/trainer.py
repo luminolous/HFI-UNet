@@ -12,17 +12,23 @@ from src.evaluation import compute_all_metrics_single
 from src.inference.watershed_postprocess import predictions_to_instances
 from src.utils.logger import get_logger
 
-__all__ = ["Trainer"]
+__all__ = [
+    "Trainer",
+    "train_one_step",
+    "validate_one_step",
+    "train_one_epoch",
+    "validate",
+]
 
 
-def _train_one_step(
+def train_one_step(
     model: nn.Module,
     batch: Dict[str, torch.Tensor],
     loss_fn: nn.Module,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
 ) -> Dict[str, float]:
-    """Single forward/backward/optimizer step. Internal use only."""
+    """Single forward/backward/optimizer step. Returns loss components as floats."""
     model.train()
     optimizer.zero_grad()
 
@@ -41,7 +47,31 @@ def _train_one_step(
     return {k: v.item() for k, v in loss_dict.items()}
 
 
-def _train_one_epoch(
+def validate_one_step(
+    model: nn.Module,
+    batch: Dict[str, torch.Tensor],
+    loss_fn: nn.Module,
+    device: torch.device,
+) -> Dict[str, float]:
+    """Single forward pass under no_grad. Returns loss components as floats.
+
+    Does not call backward or step, so no gradients are accumulated. Useful
+    for per-batch validation and EDA without touching the optimizer.
+    """
+    model.eval()
+    with torch.no_grad():
+        image = batch["image"].to(device)
+        targets = {
+            "semantic_mask": batch["semantic_mask"].to(device),
+            "sdf": batch["sdf"].to(device),
+            "boundary": batch["boundary"].to(device),
+        }
+        predictions = model(image)
+        loss_dict = loss_fn(predictions, targets)
+    return {k: v.item() for k, v in loss_dict.items()}
+
+
+def train_one_epoch(
     model: nn.Module,
     dataloader: DataLoader,
     loss_fn: nn.Module,
@@ -49,12 +79,12 @@ def _train_one_epoch(
     device: torch.device,
     callbacks: Optional[List] = None,
 ) -> Dict[str, float]:
-    """Train one epoch and return averaged loss components. Internal use only."""
+    """Train one epoch and return averaged loss components."""
     accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
     n = 0
 
     for batch in dataloader:
-        step_losses = _train_one_step(model, batch, loss_fn, optimizer, device)
+        step_losses = train_one_step(model, batch, loss_fn, optimizer, device)
         for k in accum:
             accum[k] += step_losses.get(k, 0.0)
         n += 1
@@ -69,7 +99,7 @@ def _train_one_epoch(
     return {k: v / n for k, v in accum.items()}
 
 
-def _validate(
+def validate(
     model: nn.Module,
     dataloader: DataLoader,
     loss_fn: nn.Module,
@@ -216,14 +246,14 @@ class Trainer:
                 if hasattr(cb, "on_epoch_start"):
                     cb.on_epoch_start(epoch)
 
-            train_losses = _train_one_epoch(
+            train_losses = train_one_epoch(
                 self.model, self.train_loader, self.loss_fn,
                 self.optimizer, self.device, self.callbacks,
             )
 
             val_results: Dict[str, float] = {}
             if self.val_loader is not None:
-                val_results = _validate(
+                val_results = validate(
                     self.model, self.val_loader, self.loss_fn, self.device, self.config
                 )
 
@@ -242,7 +272,9 @@ class Trainer:
                     self.history[mk].append(val_results.get(mk, 0.0))
 
             if self.scheduler is not None:
-                if hasattr(self.scheduler, "metrics"):
+                if isinstance(self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                    # Plateau scheduler steps on the monitored value. Factory
+                    # builds it with mode="min", so feed it the val loss.
                     self.scheduler.step(val_results.get("total", 0.0))
                 else:
                     self.scheduler.step()

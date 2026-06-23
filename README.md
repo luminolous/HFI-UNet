@@ -137,11 +137,11 @@ data/
 
 **Default cross-organ split** (used by `notebooks/02_preprocess_dataset.ipynb`):
 
-| Split | Organs | Images | Patches (256x256, stride 128) |
+| Split | Organs | Images | Patches |
 |---|---|---|---|
-| Train | AdrenalGland, Larynx, LymphNodes, Mediastinum, Pancreas, Pleura, Thymus | 21 | 189 |
-| Val   | ThyroidGland | 3 | 27 |
-| Test  | Skin, Testes | 6 | 54 |
+| Train | AdrenalGland, Larynx, LymphNodes, Mediastinum, Pancreas, Pleura, Thymus | 21 | 189 (256x256, stride 128) |
+| Val   | ThyroidGland | 3 | 27 (256x256, stride 128) |
+| Test  | Skin, Testes | 6 | 24 (256x256, stride 256, non-overlap) |
 
 This cross-organ split tests generalization to unseen tissue types. To change the split, edit the `TRAIN_ORGANS`, `VAL_ORGANS`, `TEST_ORGANS` constants at the top of `notebooks/02_preprocess_dataset.ipynb` and re-run the notebook.
 
@@ -259,9 +259,9 @@ Training is **resume-aware**: if `seed_<N>/best.pth` and `test_metrics.json` alr
 | `ch1` | `[0]` | H&E grayscale only |
 | `ch1_2` | `[0,1]` | + Local Maxima |
 | `ch1_2_3` | `[0,1,2]` | + **Saddle Points** (key novelty) |
-| `ch1_4` | `[0,1,2,3]` | + Hessian Determinant |
-| `ch1_5` | `[0,1,2,3,4]` | + SDF Approximation |
-| `ch1_6` | `[0,1,2,3,4,5]` | All 6 channels (proposed) |
+| `ch1_2_3_4` | `[0,1,2,3]` | + Hessian Determinant |
+| `ch1_2_3_4_5` | `[0,1,2,3,4]` | + SDF Approximation |
+| `ch1_2_3_4_5_6` | `[0,1,2,3,4,5]` | All 6 channels (proposed) |
 
 ---
 

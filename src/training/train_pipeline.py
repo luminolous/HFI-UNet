@@ -44,6 +44,7 @@ def build_dataloader(
     config: dict,
     split: str,
     data_fraction: float = 1.0,
+    seed: Optional[int] = None,
 ) -> DataLoader:
     """Build a single DataLoader for the given split.
 
@@ -51,6 +52,7 @@ def build_dataloader(
         config: Per-experiment config dict.
         split: "train", "val", or "test".
         data_fraction: Fraction of train samples to use (train split only).
+        seed: Seed for per-seed train-subset resampling (train split only).
 
     Returns:
         Configured DataLoader.
@@ -83,6 +85,7 @@ def build_dataloader(
         synthetic_size=synthetic_size,
         synthetic_count=synthetic_count,
         data_fraction=fraction,
+        subset_seed=seed,
     )
 
     return DataLoader(
