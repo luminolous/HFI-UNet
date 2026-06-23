@@ -11,7 +11,7 @@ scenario:
   description: "Loss ablation: 8 weight combinations on proposed 6ch multihead"
   output_root: "outputs/exp3_loss_ablation"
 
-seeds: [42, 123, 2024, 7, 99]
+seeds: [42, 123, 2024]
 
 # base: (empty) - inherit defaults (already multihead + 6 channels)
 

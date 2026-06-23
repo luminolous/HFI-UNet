@@ -14,7 +14,7 @@ scenario:
   description: "Data efficiency: AJI vs training fraction for baseline-RGB and proposed"
   output_root: "outputs/exp2_data_efficiency"
 
-seeds: [42, 123, 2024, 7, 99]
+seeds: [42, 123, 2024]
 
 # base: (empty) - inherit defaults
 

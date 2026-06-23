@@ -27,7 +27,8 @@ data/raw/cryonuseg/overlay_save_path
 data/raw/cryonuseg/tissue images
 data/raw/cryonuseg/weighted_maps
 data/raw/cryonuseg/weighted_maps_erode
-
+data/processed/
+data/splits/*.txt
 # Outputs (generated, not tracked)
 outputs/
 

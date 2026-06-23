@@ -19,7 +19,7 @@ scenario:
   description: "Channel ablation: incremental Hessian channel contribution"
   output_root: "outputs/exp4_channel_ablation"
 
-seeds: [42, 123, 2024, 7, 99]
+seeds: [42, 123, 2024]
 
 # base: (empty) - inherit defaults (multihead + 6 channels + proposed loss)
 

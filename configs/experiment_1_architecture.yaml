@@ -10,7 +10,7 @@ scenario:
   description: "Architecture ablation: baseline-gray vs baseline-RGB vs SDF-only vs proposed"
   output_root: "outputs/exp1_architecture"
 
-seeds: [42, 123, 2024, 7, 99]
+seeds: [42, 123, 2024]
 
 # base: (empty) - all base settings inherit from configs/default.yaml
 

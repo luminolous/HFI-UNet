@@ -94,7 +94,7 @@ loss:
 
 training:
   batch_size: 8
-  max_epochs: 200
+  max_epochs: 50
   learning_rate: 0.001
   optimizer: "adam"
   adam_beta1: 0.9
@@ -102,7 +102,7 @@ training:
   adam_eps: 1.0e-8
   lr_scheduler: "cosine"
   # Set equal to max_epochs for a single smooth cosine decay (no warm restart).
-  cosine_t_max: 200
+  cosine_t_max: 50
   plateau_patience: 10
   plateau_factor: 0.5
   early_stopping_patience: 20
