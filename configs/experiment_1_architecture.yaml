@@ -29,6 +29,16 @@ experiments:
       model: {type: "base", input: "rgb"}
       loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
 
+  # Baseline 4 (clean RQ1 isolation): identical to baseline2 EXCEPT the input
+  # is the 6-channel Hessian tensor instead of RGB. Same single binary head,
+  # same Dice-only loss, same DT-watershed postproc. Comparing baseline2 vs
+  # this variant changes ONLY the input, so any gap is attributable purely to
+  # the Hessian feature injection (answers RQ1 without confounding output/loss).
+  - name: "baseline4_unet_6ch_dice"
+    overrides:
+      model: {type: "base", channels: [0, 1, 2, 3, 4, 5]}
+      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+
   # Baseline 3: multi-head U-Net, grayscale input, Dice+SDF loss (no boundary head).
   - name: "baseline3_unet_sdf"
     overrides:
