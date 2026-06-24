@@ -303,8 +303,10 @@ def _evaluate_on_loader(model: torch.nn.Module, loader, config: dict) -> dict:
                     m = compute_all_metrics_single(pred_inst, gt_inst)
                     for k in accum:
                         accum[k] += m.get(k, 0.0)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    # Count as zero-metric image but log it; silent swallowing
+                    # hid postprocessing failures in the test metrics.
+                    logger.warning("test instance metric failed for one image: %s", exc)
                 n += 1
 
     return {k: v / max(1, n) for k, v in accum.items()}

@@ -12,6 +12,8 @@ from src.evaluation import compute_all_metrics_single
 from src.inference.watershed_postprocess import predictions_to_instances
 from src.utils.logger import get_logger
 
+logger = get_logger("trainer")
+
 __all__ = [
     "Trainer",
     "train_one_step",
@@ -164,8 +166,12 @@ def validate(
                     metric_accum["val_rq"] += m["rq"]
                     metric_accum["val_dice"] += m["dice"]
                     metric_accum["val_boundary_f1"] += m["boundary_f1"]
-                except Exception:
-                    pass  # keep accumulating; partial failures don't abort epoch
+                except Exception as exc:
+                    # Count as a zero-metric image (a failed prediction is a
+                    # genuine failure) but surface it -- silent swallowing hid
+                    # postprocessing bugs and unfairly penalized variants that
+                    # threw more often.
+                    logger.warning("val instance metric failed for one image: %s", exc)
                 n_images += 1
 
     result = {k: v / max(1, n_batches) for k, v in loss_accum.items()}

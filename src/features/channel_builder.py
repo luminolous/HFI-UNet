@@ -23,11 +23,37 @@ from src.data.preprocessing import (
 from src.features.eigenvalues import compute_eigenvalues
 from src.features.hessian import compute_hessian_components
 from src.features.morse_points import detect_local_maxima, detect_saddle_points
-from src.features.sdf_approximation import (
-    compute_eigenvalue_ratio,
-    compute_hessian_determinant,
-    compute_sdf_approximation,
-)
+from src.features.sdf_approximation import compute_eigenvalue_ratio
+
+
+# ---------------------------------------------------------------------------
+# Scale-invariant channel normalization (replaces per-patch min-max).
+#
+# Per-patch min-max scaling was a bug: it mapped each patch's own [min, max]
+# to [0, 1], so (a) the meaningful zero-crossing of the determinant / SDF
+# approximation landed at a different value in every patch, destroying the
+# topological sign signal, and (b) the same physical curvature produced
+# different channel values across patches and between train (recomputed
+# on-the-fly) and val/test (precomputed). Both effects specifically degraded
+# the Hessian channels the proposed method relies on.
+#
+# The fix normalizes each eigenvalue-derived channel by the local curvature
+# energy (lambda_1^2 + lambda_2^2). This is parameter-free, intensity-scale
+# invariant, deterministic, and keeps a FIXED, physically meaningful zero
+# point identical across all patches. It mirrors the ratio structure already
+# used by Ch6 (eigenvalue ratio), giving all eigenvalue channels a coherent,
+# comparable [0, 1] scale.
+# ---------------------------------------------------------------------------
+
+_RATIO_EPS = 1e-6
+
+
+def _curvature_energy(lambda_1: np.ndarray, lambda_2: np.ndarray) -> tuple:
+    """Return (l1, l2, denom) as float64 with denom = l1^2 + l2^2 + eps."""
+    l1 = lambda_1.astype(np.float64)
+    l2 = lambda_2.astype(np.float64)
+    denom = l1 * l1 + l2 * l2 + _RATIO_EPS
+    return l1, l2, denom
 
 __all__ = [
     "build_six_channels",
@@ -94,37 +120,54 @@ def build_channel_3(
 ) -> np.ndarray:
     """Build Ch3: saddle point map (touching boundary candidates).
 
-    Calls detect_saddle_points internally. In soft mode returns the
-    continuous saddle strength |lambda_1 * lambda_2|, normalized to [0, 1].
+    Saddle pixels have eigenvalues of opposite sign. In soft mode the channel
+    is the scale-invariant saddle strength 2*|l1*l2| / (l1^2 + l2^2) where the
+    signs differ (0 elsewhere). A perfect saddle (l1 = -l2) maps to 1.0, a pure
+    blob/flat region to 0.0. This is intensity-scale invariant and consistent
+    across patches, unlike the old per-patch min-max which made the same
+    physical saddle strength map to different values in different patches.
 
     Args:
         lambda_1: Larger Hessian eigenvalue array with shape (H, W).
         lambda_2: Smaller Hessian eigenvalue array with shape (H, W).
-        soft: If True, returns normalized continuous saddle strength.
+        soft: If True, returns the continuous scale-invariant saddle strength.
+              If False, returns a binary {0, 1} saddle mask.
 
     Returns:
         Float32 array with shape (H, W), values in [0, 1].
     """
-    raw = detect_saddle_points(lambda_1, lambda_2, soft=soft)
-    return normalize_to_unit_range(raw)
+    if not soft:
+        return detect_saddle_points(lambda_1, lambda_2, soft=False)
+
+    l1, l2, denom = _curvature_energy(lambda_1, lambda_2)
+    signs_differ = (l1 * l2) < 0.0
+    strength = 2.0 * np.abs(l1 * l2) / denom
+    out = np.where(signs_differ, strength, 0.0)
+    return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
 def build_channel_4(
     lambda_1: np.ndarray, lambda_2: np.ndarray
 ) -> np.ndarray:
-    """Build Ch4: normalized Hessian determinant.
+    """Build Ch4: scale-invariant Hessian determinant character.
 
-    Calls compute_hessian_determinant internally, then normalizes to [0, 1].
+    Defined as 0.5 + (l1*l2) / (l1^2 + l2^2). The sign of det(H) is the
+    topological signal (negative = saddle/boundary, positive = blob/flat), so
+    the channel keeps a FIXED zero point: det = 0 maps to 0.5 in every patch.
+    Strong blob -> toward 1.0, strong saddle -> toward 0.0. This replaces the
+    old per-patch min-max, which scrambled the location of det = 0 from patch
+    to patch and so destroyed the sign signal the network needs.
 
     Args:
         lambda_1: Larger Hessian eigenvalue array with shape (H, W).
         lambda_2: Smaller Hessian eigenvalue array with shape (H, W).
 
     Returns:
-        Float32 array with shape (H, W), values in [0, 1].
+        Float32 array with shape (H, W), values in [0, 1] (0.5 = det zero).
     """
-    det = compute_hessian_determinant(lambda_1, lambda_2)
-    return normalize_to_unit_range(det)
+    l1, l2, denom = _curvature_energy(lambda_1, lambda_2)
+    out = 0.5 + (l1 * l2) / denom
+    return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
 def build_channel_5(
@@ -132,20 +175,31 @@ def build_channel_5(
     lambda_2: np.ndarray,
     scale: float = 1.0,
 ) -> np.ndarray:
-    """Build Ch5: normalized classical SDF approximation.
+    """Build Ch5: scale-invariant classical SDF approximation.
 
-    Calls compute_sdf_approximation internally, then normalizes to [0, 1].
+    Uses the normalized mean curvature nmc = (l1 + l2) / (|l1| + |l2|), which
+    lies in [-1, 1] and is intensity-scale invariant. Following the original
+    -tanh(mean_curvature) sign convention (interior of a blob has strongly
+    negative curvature -> approximation toward +1), the channel is
+    0.5 * (1 - nmc), so flat regions map to 0.5 and blob interiors toward 1.0.
+    This replaces the old per-patch min-max that shifted the meaningful zero
+    arbitrarily between patches.
 
     Args:
         lambda_1: Larger Hessian eigenvalue array with shape (H, W).
         lambda_2: Smaller Hessian eigenvalue array with shape (H, W).
-        scale: Scaling factor for the tanh computation.
+        scale: Retained for signature compatibility; unused now that the
+               channel is scale-invariant (kept so callers passing
+               sdf_approx_scale do not break).
 
     Returns:
-        Float32 array with shape (H, W), values in [0, 1].
+        Float32 array with shape (H, W), values in [0, 1] (0.5 = flat region).
     """
-    sdf_approx = compute_sdf_approximation(lambda_1, lambda_2, scale=scale)
-    return normalize_to_unit_range(sdf_approx)
+    del scale  # no longer used; channel is intensity-scale invariant
+    l1, l2, _ = _curvature_energy(lambda_1, lambda_2)
+    nmc = (l1 + l2) / (np.abs(l1) + np.abs(l2) + _RATIO_EPS)
+    out = 0.5 * (1.0 - nmc)
+    return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
 def build_channel_6(

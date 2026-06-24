@@ -47,6 +47,8 @@ class CombinedLoss(nn.Module):
         sdf_loss_type: str = "l1",
         boundary_pos_weight: float = 5.0,
         dice_smooth: float = 1.0,
+        sdf_near_boundary_weight: float = 4.0,
+        sdf_boundary_band: float = 0.2,
     ) -> None:
         super().__init__()
         self.dice_weight = dice_weight
@@ -54,7 +56,11 @@ class CombinedLoss(nn.Module):
         self.boundary_weight = boundary_weight
 
         self.dice_loss = DiceLoss(smooth=dice_smooth)
-        self.sdf_loss = SDFLoss(loss_type=sdf_loss_type)
+        self.sdf_loss = SDFLoss(
+            loss_type=sdf_loss_type,
+            near_boundary_weight=sdf_near_boundary_weight,
+            band=sdf_boundary_band,
+        )
         self.boundary_loss = BoundaryLoss(pos_weight=boundary_pos_weight)
 
     def forward(

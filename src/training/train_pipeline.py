@@ -183,6 +183,8 @@ def build_loss(config: dict) -> nn.Module:
         sdf_loss_type=loss_cfg.get("sdf_loss_type", "l1"),
         boundary_pos_weight=loss_cfg.get("boundary_pos_weight", 5.0),
         dice_smooth=loss_cfg.get("dice_smooth", 1.0),
+        sdf_near_boundary_weight=loss_cfg.get("sdf_near_boundary_weight", 4.0),
+        sdf_boundary_band=loss_cfg.get("sdf_boundary_band", 0.2),
     )
 
 

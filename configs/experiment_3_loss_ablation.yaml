@@ -18,22 +18,24 @@ seeds: [42, 123, 2024]
 experiments:
 
   # Single-component baselines.
-  # Variants with sdf_weight=0 leave the SDF head untrained, so its output is
-  # noise (not zero). Force the semantic-mask watershed path so instance
-  # extraction does not seed from that noise; this keeps the ablation fair.
+  # Instance extraction must use the head that is actually trained for each
+  # variant. The default postprocess is "semantic" (DT-watershed on the
+  # semantic mask). Variants with dice_weight=0 leave the SEMANTIC head
+  # untrained, so for those we override back to the "sdf" path (their SDF head
+  # IS trained). Variants with sdf_weight=0 just inherit the semantic default.
   - name: "dice_only"
     overrides:
       loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
-      inference: {postprocess: "semantic"}
 
+  # dice_weight=0 -> semantic head untrained -> seed from the trained SDF head.
   - name: "sdf_only"
     overrides:
       loss: {dice_weight: 0.0, sdf_weight: 1.0, boundary_weight: 0.0}
+      inference: {postprocess: "sdf"}
 
   - name: "boundary_only"
     overrides:
       loss: {dice_weight: 0.0, sdf_weight: 0.0, boundary_weight: 1.0}
-      inference: {postprocess: "semantic"}
 
   # Two-component combinations
   - name: "dice_sdf"
@@ -43,11 +45,12 @@ experiments:
   - name: "dice_boundary"
     overrides:
       loss: {dice_weight: 0.5, sdf_weight: 0.0, boundary_weight: 0.5}
-      inference: {postprocess: "semantic"}
 
+  # dice_weight=0 -> semantic head untrained -> seed from the trained SDF head.
   - name: "sdf_boundary"
     overrides:
       loss: {dice_weight: 0.0, sdf_weight: 0.5, boundary_weight: 0.5}
+      inference: {postprocess: "sdf"}
 
   # Equal-weight three-component
   - name: "equal_weight"
