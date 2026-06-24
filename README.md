@@ -175,7 +175,7 @@ The smoke test completes in about 10 seconds and produces a full set of output a
 
 ## Running Experiments
 
-There are **4 experiments**, each answering a different research question. The runner trains all variants across all seeds defined in the config and writes a mean ± std summary.
+There are **3 experiments**, each answering a different research question. The runner trains all variants across all seeds defined in the config and writes a mean ± std summary.
 
 ### Preparation (do once)
 
@@ -207,21 +207,20 @@ run_scenario(load_scenario_config('configs/experiment_1_architecture.yaml'))
 python run.py --config configs/experiment_1_architecture.yaml
 # or under nohup for long jobs
 mkdir -p logs
-nohup python run.py --config configs/experiment_2_data_efficiency.yaml > logs/exp2.log 2>&1 &
+nohup python run.py --config configs/experiment_3_loss_ablation.yaml > logs/exp3.log 2>&1 &
 ```
 
 Training is **resume-aware**: if `seed_<N>/best.pth` and `test_metrics.json` already exist on disk, that seed is skipped and its metrics are reused. Delete the seed folder to force a rerun.
 
-### The four scenarios
+### The three scenarios
 
-| # | Scenario | Question | Runs | Config |
-|---|---|---|---|---|
-| 1 | Architecture ablation (RQ1) | Does multi-channel Hessian injection help? | 4 x 5 = 20 | `configs/experiment_1_architecture.yaml` |
-| 2 | Data efficiency (RQ2) | Does geometric prior need less data? | 8 x 5 = 40 | `configs/experiment_2_data_efficiency.yaml` |
-| 3 | Loss ablation (RQ3) | Which loss components matter? | 8 x 5 = 40 | `configs/experiment_3_loss_ablation.yaml` |
-| 4 | Channel ablation (RQ4) | Which Hessian channels matter? | 6 x 5 = 30 | `configs/experiment_4_channel_ablation.yaml` |
+| Scenario | Question | Runs | Config |
+|---|---|---|---|
+| Architecture ablation (RQ1) | Does multi-channel Hessian injection help? | 4 x 5 = 20 | `configs/experiment_1_architecture.yaml` |
+| Loss ablation (RQ3) | Which loss components matter? | 8 x 5 = 40 | `configs/experiment_3_loss_ablation.yaml` |
+| Channel ablation (RQ4) | Which Hessian channels matter? | 6 x 5 = 30 | `configs/experiment_4_channel_ablation.yaml` |
 
-**Estimated time** (GPU): Exp1 ~1-2 h, Exp2 ~2-4 h, Exp3 ~2-4 h, Exp4 ~1.5-3 h.
+**Estimated time** (GPU): Exp1 ~1-2 h, Exp3 ~2-4 h, Exp4 ~1.5-3 h.
 
 #### Exp1 - Architecture Ablation
 
@@ -231,13 +230,6 @@ Training is **resume-aware**: if `seed_<N>/best.pth` and `test_metrics.json` alr
 | `baseline2_unet_rgb_dice` | RGB 3ch | Dice |
 | `baseline3_unet_sdf` | Grayscale | Dice + SDF |
 | `proposed_6ch_full` | **6-channel Hessian** | Dice + SDF + Boundary |
-
-#### Exp2 - Data Efficiency
-
-| Method | Data Fractions |
-|---|---|
-| `baseline_rgb_frac{X}` | 0.25 / 0.50 / 0.75 / 1.00 |
-| `proposed_6ch_frac{X}` | 0.25 / 0.50 / 0.75 / 1.00 |
 
 #### Exp3 - Loss Function Ablation
 
@@ -280,7 +272,6 @@ outputs/
           ├── best.pth          <- best checkpoint (selected by val AJI)
           ├── history.json      <- loss and val AJI per epoch
           └── test_metrics.json <- test set metrics for this seed
-  exp2_data_efficiency/   (same structure)
   exp3_loss_ablation/     (same structure)
   exp4_channel_ablation/  (same structure)
 ```
@@ -311,7 +302,6 @@ HFI-UNet/
 ├── configs/
 │   ├── default.yaml                       <- ALL hyperparameters live here (single source of truth)
 │   ├── experiment_1_architecture.yaml     <- scenario deltas for Exp1 (only what differs)
-│   ├── experiment_2_data_efficiency.yaml  <- scenario deltas for Exp2
 │   ├── experiment_3_loss_ablation.yaml    <- scenario deltas for Exp3
 │   └── experiment_4_channel_ablation.yaml <- scenario deltas for Exp4
 │

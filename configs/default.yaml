@@ -26,7 +26,7 @@ data:
   num_train: 189         # 7 organs x 3 images x 9 patches
   num_val: 27            # 1 organ x 3 images x 9 patches
   num_test: 24           # 2 organs x 3 images x 4 patches (non-overlap stride)
-  data_fraction: 1.0     # fraction of train patches to use (Experiment 2)
+  data_fraction: 1.0     # fraction of train patches to use (train-subset knob)
   synthetic_mode: false  # set true for smoke test (no real data needed)
   synthetic_size: 64
   synthetic_count: 8
