@@ -222,8 +222,12 @@ def build_channel_6(
     return compute_eigenvalue_ratio(lambda_1, lambda_2, epsilon=epsilon)
 
 
-def build_six_channels(image: np.ndarray, config: dict = None) -> np.ndarray:
-    """Build the complete 6-channel Hessian input tensor from a raw H&E image.
+def build_six_channels(
+    image: np.ndarray,
+    config: dict = None,
+    channels: list = None,
+) -> np.ndarray:
+    """Build the Hessian input tensor from a raw H&E image.
 
     This high-level function composes all low-level feature functions.
     It does NOT duplicate any logic from the individual channel builders.
@@ -233,20 +237,34 @@ def build_six_channels(image: np.ndarray, config: dict = None) -> np.ndarray:
         2. Apply Gaussian smoothing
         3. Compute Hessian components (Ixx, Ixy, Iyy)
         4. Compute eigenvalues (lambda_1, lambda_2)
-        5. Build each of the 6 channels via individual build_channel_* functions
-        6. Stack into (H, W, 6) tensor
+        5. Build each requested channel via individual build_channel_* functions
+        6. Stack into (H, W, C) tensor
+
+    The expensive Hessian work (3 Gaussian-derivative convolutions + the
+    local-maxima maximum_filter) is only done when a channel that needs it is
+    requested. For the grayscale-only variant (channels=[0]) the whole Hessian
+    stage is skipped; the maximum_filter (Ch2) is skipped unless Ch2 is asked
+    for. This matters because channels are recomputed on-the-fly per training
+    sample, so subset variants used to pay the full 6-channel cost and starve
+    the GPU.
 
     Args:
         image: Input image, shape (H, W, 3) RGB or (H, W) grayscale.
                Float32 in [0, 1] or uint8 in [0, 255].
         config: Optional configuration dict. Reads from the "features"
                 and "preprocessing" sections. Uses defaults if None.
+        channels: Optional list of channel indices (0..5) to build, in the
+                  given order. None (default) builds all six -> (H, W, 6).
 
     Returns:
-        Float32 array with shape (H, W, 6). All channels normalized to [0, 1].
+        Float32 array with shape (H, W, C) where C = len(channels)
+        (or 6 if channels is None). All channels normalized to [0, 1].
     """
     if config is None:
         config = {}
+    if channels is None:
+        channels = [0, 1, 2, 3, 4, 5]
+    wanted = set(channels)
 
     feat_cfg = config.get("features", {})
     pre_cfg = config.get("preprocessing", {})
@@ -267,26 +285,36 @@ def build_six_channels(image: np.ndarray, config: dict = None) -> np.ndarray:
 
     ch1 = normalize_to_unit_range(nucleus_ch)
 
-    # Step 2+3: Hessian components.
-    # Gaussian method: fuses smoothing + differentiation in one pass (recommended).
-    # Sobel method: pre-smooth separately, then apply Sobel-of-Sobel.
-    if hessian_method == "gaussian":
-        Ixx, Ixy, Iyy = compute_hessian_components(nucleus_ch, sigma=sigma, method="gaussian")
-        smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)  # still needed for local maxima
-    else:
-        smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)
-        Ixx, Ixy, Iyy = compute_hessian_components(smoothed, sigma=0.0, method="sobel")
+    # Only ch0 (grayscale) requested -> skip the entire Hessian stage.
+    need_hessian = any(c >= 1 for c in wanted)
+    need_smoothed = 1 in wanted  # Ch2 (local maxima) uses the smoothed image
 
-    # Step 4: eigenvalues
-    lambda_1, lambda_2 = compute_eigenvalues(Ixx, Ixy, Iyy)
+    lambda_1 = lambda_2 = smoothed = None
+    if need_hessian:
+        # Step 2+3: Hessian components.
+        # Gaussian method fuses smoothing + differentiation in one pass.
+        # Sobel method pre-smooths separately, then applies Sobel-of-Sobel.
+        if hessian_method == "gaussian":
+            Ixx, Ixy, Iyy = compute_hessian_components(nucleus_ch, sigma=sigma, method="gaussian")
+            if need_smoothed:
+                smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)
+        else:
+            smoothed = apply_gaussian_smoothing(ch1, sigma=sigma)
+            Ixx, Ixy, Iyy = compute_hessian_components(smoothed, sigma=0.0, method="sobel")
 
-    # Step 5: build each channel via individual builders (no logic duplication)
-    ch1_out = ch1
-    ch2_out = build_channel_2(lambda_1, lambda_2, smoothed, neighborhood, eig_threshold)
-    ch3_out = build_channel_3(lambda_1, lambda_2, soft=soft_saddle)
-    ch4_out = build_channel_4(lambda_1, lambda_2)
-    ch5_out = build_channel_5(lambda_1, lambda_2, scale=sdf_scale)
-    ch6_out = build_channel_6(lambda_1, lambda_2, epsilon=epsilon)
+        # Step 4: eigenvalues
+        lambda_1, lambda_2 = compute_eigenvalues(Ixx, Ixy, Iyy)
 
-    # Step 6: stack to (H, W, 6)
-    return np.stack([ch1_out, ch2_out, ch3_out, ch4_out, ch5_out, ch6_out], axis=-1)
+    # Step 5: build only the requested channels (in requested order)
+    builders = {
+        0: lambda: ch1,
+        1: lambda: build_channel_2(lambda_1, lambda_2, smoothed, neighborhood, eig_threshold),
+        2: lambda: build_channel_3(lambda_1, lambda_2, soft=soft_saddle),
+        3: lambda: build_channel_4(lambda_1, lambda_2),
+        4: lambda: build_channel_5(lambda_1, lambda_2, scale=sdf_scale),
+        5: lambda: build_channel_6(lambda_1, lambda_2, epsilon=epsilon),
+    }
+    planes = [builders[c]() for c in channels]
+
+    # Step 6: stack to (H, W, C)
+    return np.stack(planes, axis=-1)

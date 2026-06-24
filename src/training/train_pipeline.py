@@ -88,13 +88,20 @@ def build_dataloader(
         subset_seed=seed,
     )
 
-    return DataLoader(
-        ds,
+    loader_kwargs = dict(
         batch_size=batch_size,
         shuffle=shuffle,
         num_workers=num_workers,
         pin_memory=torch.cuda.is_available(),
     )
+    # With workers, keep them alive across epochs (no respawn + re-import cost)
+    # and prefetch more batches so the GPU is not starved while the CPU builds
+    # on-the-fly Hessian channels.
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+        loader_kwargs["prefetch_factor"] = train_cfg.get("prefetch_factor", 4)
+
+    return DataLoader(ds, **loader_kwargs)
 
 
 def build_dataloaders(config: dict, data_fraction: float = 1.0) -> Tuple[DataLoader, DataLoader]:

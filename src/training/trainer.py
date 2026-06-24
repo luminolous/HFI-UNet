@@ -29,22 +29,39 @@ def train_one_step(
     loss_fn: nn.Module,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
+    scaler: Optional["torch.cuda.amp.GradScaler"] = None,
+    use_amp: bool = False,
 ) -> Dict[str, float]:
-    """Single forward/backward/optimizer step. Returns loss components as floats."""
-    model.train()
-    optimizer.zero_grad()
+    """Single forward/backward/optimizer step. Returns loss components as floats.
 
-    image = batch["image"].to(device)
+    When use_amp is True (CUDA only), the model forward runs under autocast
+    (fp16) and gradients are scaled. The loss itself is computed in fp32:
+    BoundaryLoss uses a manual log() whose eps would underflow in fp16, so
+    predictions are cast back to float before the loss.
+    """
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+
+    image = batch["image"].to(device, non_blocking=True)
     targets = {
-        "semantic_mask": batch["semantic_mask"].to(device),
-        "sdf": batch["sdf"].to(device),
-        "boundary": batch["boundary"].to(device),
+        "semantic_mask": batch["semantic_mask"].to(device, non_blocking=True),
+        "sdf": batch["sdf"].to(device, non_blocking=True),
+        "boundary": batch["boundary"].to(device, non_blocking=True),
     }
 
-    predictions = model(image)
+    with torch.autocast(device_type=device.type, enabled=use_amp):
+        predictions = model(image)
+    # Loss in fp32 (autocast disabled) for numerical safety.
+    predictions = {k: v.float() for k, v in predictions.items()}
     loss_dict = loss_fn(predictions, targets)
-    loss_dict["total"].backward()
-    optimizer.step()
+
+    if scaler is not None and use_amp:
+        scaler.scale(loss_dict["total"]).backward()
+        scaler.step(optimizer)
+        scaler.update()
+    else:
+        loss_dict["total"].backward()
+        optimizer.step()
 
     return {k: v.item() for k, v in loss_dict.items()}
 
@@ -80,13 +97,17 @@ def train_one_epoch(
     optimizer: torch.optim.Optimizer,
     device: torch.device,
     callbacks: Optional[List] = None,
+    scaler: Optional["torch.cuda.amp.GradScaler"] = None,
+    use_amp: bool = False,
 ) -> Dict[str, float]:
     """Train one epoch and return averaged loss components."""
     accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
     n = 0
 
     for batch in dataloader:
-        step_losses = train_one_step(model, batch, loss_fn, optimizer, device)
+        step_losses = train_one_step(
+            model, batch, loss_fn, optimizer, device, scaler=scaler, use_amp=use_amp
+        )
         for k in accum:
             accum[k] += step_losses.get(k, 0.0)
         n += 1
@@ -225,6 +246,15 @@ class Trainer:
         )
         self.model.to(self.device)
 
+        # Mixed precision: only on CUDA, opt-out via training.amp: false.
+        self.use_amp: bool = (
+            bool(train_cfg.get("amp", True)) and self.device.type == "cuda"
+        )
+        try:
+            self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp)
+        except (AttributeError, TypeError):  # older torch
+            self.scaler = torch.cuda.amp.GradScaler(enabled=self.use_amp)
+
         self.history: Dict[str, List[float]] = {
             # Training loss components
             "train_loss": [], "train_dice_loss": [], "train_sdf_loss": [], "train_boundary_loss": [],
@@ -255,6 +285,7 @@ class Trainer:
             train_losses = train_one_epoch(
                 self.model, self.train_loader, self.loss_fn,
                 self.optimizer, self.device, self.callbacks,
+                scaler=self.scaler, use_amp=self.use_amp,
             )
 
             val_results: Dict[str, float] = {}

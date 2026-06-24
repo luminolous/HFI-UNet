@@ -216,7 +216,7 @@ Training is **resume-aware**: if `seed_<N>/best.pth` and `test_metrics.json` alr
 
 | Scenario | Question | Runs | Config |
 |---|---|---|---|
-| Architecture ablation (RQ1) | Does multi-channel Hessian injection help? | 4 x 5 = 20 | `configs/experiment_1_architecture.yaml` |
+| Architecture ablation (RQ1) | Does multi-channel Hessian injection help? | 5 x 5 = 25 | `configs/experiment_1_architecture.yaml` |
 | Loss ablation (RQ3) | Which loss components matter? | 8 x 5 = 40 | `configs/experiment_3_loss_ablation.yaml` |
 | Channel ablation (RQ4) | Which Hessian channels matter? | 6 x 5 = 30 | `configs/experiment_4_channel_ablation.yaml` |
 
@@ -228,8 +228,12 @@ Training is **resume-aware**: if `seed_<N>/best.pth` and `test_metrics.json` alr
 |---|---|---|
 | `baseline1_unet_gray_dice` | Grayscale | Dice |
 | `baseline2_unet_rgb_dice` | RGB 3ch | Dice |
+| `baseline4_unet_6ch_dice` | **6-channel Hessian** | Dice |
 | `baseline3_unet_sdf` | Grayscale | Dice + SDF |
 | `proposed_6ch_full` | **6-channel Hessian** | Dice + SDF + Boundary |
+
+`baseline4` vs `baseline2` isolates the input change (6-channel Hessian vs RGB)
+with output head, loss, and postprocessing all held fixed — the clean RQ1 test.
 
 #### Exp3 - Loss Function Ablation
 

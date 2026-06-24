@@ -114,8 +114,10 @@ training:
   plateau_factor: 0.5
   early_stopping_patience: 20
   monitor_metric: "val_aji"
-  num_workers: 4
-  device: "cpu"   # override to "cuda" if GPU available
+  num_workers: 8
+  prefetch_factor: 4
+  amp: true
+  device: "cuda"   # override to "cuda" if GPU available
   seed: 42
 
 inference:

@@ -208,8 +208,10 @@ class CryoNuSegDataset(Dataset):
                 rgb_hwc = rgb_hwc.transpose(1, 2, 0)  # CHW -> HWC
 
             rgb_aug = apply_photometric_to_raw(rgb_hwc, self.config)
-            channels_hwc = build_six_channels(rgb_aug, self.config)  # (H, W, 6)
-            image = channels_hwc.transpose(2, 0, 1)[self.channels]   # (C, H, W)
+            # Build ONLY the requested channels (in order) so subset variants
+            # (e.g. channels=[0]) skip the unused Hessian work each sample.
+            channels_hwc = build_six_channels(rgb_aug, self.config, channels=self.channels)
+            image = channels_hwc.transpose(2, 0, 1)   # (C, H, W), already ordered
 
         else:
             # Pre-computed 6-channel mode (on_the_fly=False or val/test split)
