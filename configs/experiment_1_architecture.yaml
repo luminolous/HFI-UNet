@@ -12,8 +12,6 @@ scenario:
 
 seeds: [42, 123, 2024]
 
-# base: (empty) - all base settings inherit from configs/default.yaml
-
 experiments:
 
   # Baseline 1: plain U-Net, grayscale input, Dice-only loss.
@@ -28,6 +26,12 @@ experiments:
     overrides:
       model: {type: "base", input: "rgb"}
       loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+
+  # Baseline 3: multi-head U-Net, grayscale input, Dice+SDF loss (no boundary head).
+  - name: "baseline3_unet_sdf"
+    overrides:
+      model: {channels: [0]}
+      loss: {dice_weight: 0.5, sdf_weight: 0.5, boundary_weight: 0.0}
 
   # Baseline 4 (clean RQ1 isolation): identical to baseline2 EXCEPT the input
   # is the 6-channel Hessian tensor instead of RGB. Same single binary head,
@@ -48,12 +52,11 @@ experiments:
       model: {type: "base", input: "rgb_channels", channels: [0, 1, 2, 3, 4, 5]}
       loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
 
-  # Baseline 3: multi-head U-Net, grayscale input, Dice+SDF loss (no boundary head).
-  - name: "baseline3_unet_sdf"
-    overrides:
-      model: {channels: [0]}
-      loss: {dice_weight: 0.5, sdf_weight: 0.5, boundary_weight: 0.0}
+  # Proposed: multi-head U-Net, all 5 Hessian channels, full combined loss.
+  - name: "proposed_5ch_full"
+    overrides: {}
+      model: {channels: [0, 1, 2, 3, 4]}
 
-  # Proposed: multi-head U-Net, all 6 Hessian channels, full combined loss.
-  - name: "proposed_6ch_full"
+  # Ablation: multi-head U-Net, all 6 Hessian channels, full combined loss.
+  - name: "ablation_6ch_full"
     overrides: {}   # inherits all base settings = full default.yaml

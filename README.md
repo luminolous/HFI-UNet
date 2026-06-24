@@ -1,4 +1,4 @@
-# Hessian-Guided Feature Injection U-Net for Enhanced Nucleus Segmentation in Histopathology Images
+# Hessian-Guided Feature Injection in U-Net for Nucleus Instance Segmentation
 
 > Nucleus instance segmentation in H&E histopathology images using Hessian-derived Morse critical points as structured geometric input features.
 

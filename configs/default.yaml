@@ -44,6 +44,14 @@ preprocessing:
 
 features:
   hessian_sigma: 1.0
+  # Multi-scale Hessian (Lindeberg auto-scale): for each scale the gamma-
+  # normalized response is computed and, per pixel, the strongest scale wins --
+  # so nuclei of different sizes are each captured at their matching scale.
+  # A single value = legacy single-scale (default, keeps current results).
+  # To TEST the improvement, set e.g. [1.0, 2.0, 4.0], re-run preprocessing,
+  # and compare touch_merge_rate on VAL (src.evaluation.touching_eval).
+  hessian_scales: [1.0, 2.0, 4.0]
+  hessian_scale_gamma: 1.0
   # "gaussian" (recommended, fused smoothing+derivative) or "sobel" (legacy)
   hessian_derivative_method: "gaussian"
   local_maxima_neighborhood: 3
@@ -51,6 +59,13 @@ features:
   sdf_approx_scale: 1.0
   eigenvalue_ratio_epsilon: 1.0e-6
   saddle_soft: true
+  # Magnitude gate: in flat/background regions the eigenvalues are tiny noise,
+  # so the scale-invariant ratio channels (Ch3-6) emit random values there.
+  # When enabled, those channels are pulled toward their neutral value by the
+  # curvature energy. Opt-in; gate_eps must be tuned on VAL -- start ~0.01 and
+  # raise until the background goes quiet without erasing real structure.
+  magnitude_gate: true
+  gate_eps: 0.05
 
 augmentation:
   # Set true to apply Tier-2 photometric aug + on-the-fly Hessian recompute.

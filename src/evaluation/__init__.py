@@ -11,6 +11,11 @@ import numpy as np
 from src.evaluation.aji import compute_aji_single
 from src.evaluation.boundary_f1 import compute_boundary_f1_single
 from src.evaluation.dice_jaccard import compute_dice_single, compute_jaccard_single
+from src.evaluation.merge_split import (
+    compute_merge_split_errors,
+    compute_touching_diagnostics,
+    compute_touching_merge_rate,
+)
 from src.evaluation.panoptic_quality import compute_pq_single
 
 __all__ = [
@@ -20,6 +25,10 @@ __all__ = [
     "compute_dice_single",
     "compute_jaccard_single",
     "compute_boundary_f1_single",
+    # touching-nucleus diagnostics
+    "compute_merge_split_errors",
+    "compute_touching_merge_rate",
+    "compute_touching_diagnostics",
     # aggregated utilities
     "compute_all_metrics_single",
     "compute_metrics_batch",
