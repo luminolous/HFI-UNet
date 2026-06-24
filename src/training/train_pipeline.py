@@ -144,6 +144,8 @@ def build_model(config: dict) -> nn.Module:
 
     if input_mode == "rgb":
         in_channels = 3
+    elif input_mode == "rgb_channels":
+        in_channels = 3 + len(channels)
     else:
         in_channels = len(channels)
 
@@ -153,7 +155,7 @@ def build_model(config: dict) -> nn.Module:
 
     logger.info(
         "Model: type=%s  input=%s  channels=%s  in_channels=%d",
-        model_type, input_mode, channels if input_mode == "channels" else "rgb", in_channels,
+        model_type, input_mode, "rgb" if input_mode == "rgb" else channels, in_channels,
     )
 
     if model_type == "base":

@@ -100,9 +100,9 @@ loss:
   sdf_boundary_band: 0.2
 
 training:
-  batch_size: 8
+  batch_size: 64
   max_epochs: 50
-  learning_rate: 0.001
+  learning_rate: 0.0002
   optimizer: "adam"
   adam_beta1: 0.9
   adam_beta2: 0.999
@@ -112,7 +112,7 @@ training:
   cosine_t_max: 50
   plateau_patience: 10
   plateau_factor: 0.5
-  early_stopping_patience: 20
+  early_stopping_patience: 10
   monitor_metric: "val_aji"
   num_workers: 8
   prefetch_factor: 4

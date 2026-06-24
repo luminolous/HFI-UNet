@@ -150,6 +150,8 @@ class CryoNuSegDataset(Dataset):
 
         if self.input_mode == "rgb":
             image = rng.random((3, h, w)).astype(np.float32)
+        elif self.input_mode == "rgb_channels":
+            image = rng.random((3 + len(self.channels), h, w)).astype(np.float32)
         else:
             image_full = rng.random((6, h, w)).astype(np.float32)
             image = image_full[self.channels]
@@ -196,6 +198,35 @@ class CryoNuSegDataset(Dataset):
             if rgb.ndim == 3 and rgb.shape[-1] == 3:
                 rgb = rgb.transpose(2, 0, 1)   # HWC -> CHW
             image = rgb.astype(np.float32)
+
+        elif self.input_mode == "rgb_channels":
+            # RGB (3ch) concatenated with the selected Hessian channels -> (3+k, H, W).
+            # Tests Hessian as features ADDED on top of colour (true "injection"),
+            # not as a replacement for RGB.
+            from src.features.channel_builder import build_six_channels
+
+            rgb_dir = os.path.join(processed_dir, "rgb")
+            rgb_hwc = np.load(os.path.join(rgb_dir, f"{sample_id}.npy"))
+            if rgb_hwc.ndim == 3 and rgb_hwc.shape[0] == 3:
+                rgb_hwc = rgb_hwc.transpose(1, 2, 0)  # CHW -> HWC
+
+            if use_on_the_fly:
+                from src.data.augmentation import apply_photometric_to_raw
+
+                rgb_hwc = apply_photometric_to_raw(rgb_hwc, self.config)
+                ch_chw = build_six_channels(
+                    rgb_hwc, self.config, channels=self.channels
+                ).transpose(2, 0, 1)
+            else:
+                # val/test: deterministic precomputed channels
+                channels_dir = os.path.join(processed_dir, "channels")
+                prec = np.load(os.path.join(channels_dir, f"{sample_id}.npy"))
+                if prec.ndim == 3 and prec.shape[-1] == 6:
+                    prec = prec.transpose(2, 0, 1)  # HWC -> CHW
+                ch_chw = prec[self.channels].astype(np.float32)
+
+            rgb_chw = rgb_hwc.transpose(2, 0, 1).astype(np.float32)   # (3, H, W)
+            image = np.concatenate([rgb_chw, ch_chw.astype(np.float32)], axis=0)
 
         elif use_on_the_fly:
             # Tier-2: load RGB, augment photometrically, recompute Hessian channels

@@ -39,6 +39,15 @@ experiments:
       model: {type: "base", channels: [0, 1, 2, 3, 4, 5]}
       loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
 
+  # Baseline 5 (true feature injection): RGB (3ch) + the 6 Hessian channels
+  # concatenated = 9-channel input, otherwise identical to baseline2. Comparing
+  # baseline2 (RGB) vs this variant tests whether the Hessian features ADD
+  # information on top of colour, rather than replacing it (as baseline4 does).
+  - name: "baseline5_rgb_plus_hessian"
+    overrides:
+      model: {type: "base", input: "rgb_channels", channels: [0, 1, 2, 3, 4, 5]}
+      loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+
   # Baseline 3: multi-head U-Net, grayscale input, Dice+SDF loss (no boundary head).
   - name: "baseline3_unet_sdf"
     overrides:
