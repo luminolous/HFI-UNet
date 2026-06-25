@@ -1,3 +1,10 @@
+# Experiment 1: Architecture Ablation (answers RQ1)
+#
+# Compares 4 configurations from simplest baseline to the proposed model.
+# All values inherit from configs/default.yaml. Only deltas appear here.
+#
+# Launched from notebooks/run_experiments.ipynb (or `python run.py --config ...`).
+
 scenario:
   name: "exp1_architecture"
   description: "Architecture ablation: baseline-gray vs baseline-RGB vs SDF-only vs proposed"
@@ -47,9 +54,9 @@ experiments:
 
   # Proposed: multi-head U-Net, all 5 Hessian channels, full combined loss.
   - name: "proposed_5ch_full"
-    overrides: {}
+    overrides:
       model: {channels: [0, 1, 2, 3, 4]}
 
   # Ablation: multi-head U-Net, all 6 Hessian channels, full combined loss.
   - name: "ablation_6ch_full"
-    overrides: {}   # inherits all base settings = full default.yaml
+    overrides: {}

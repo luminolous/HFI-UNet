@@ -64,8 +64,8 @@ features:
   # When enabled, those channels are pulled toward their neutral value by the
   # curvature energy. Opt-in; gate_eps must be tuned on VAL -- start ~0.01 and
   # raise until the background goes quiet without erasing real structure.
-  magnitude_gate: false
-  gate_eps: 0.01
+  magnitude_gate: true
+  gate_eps: 0.0001
 
 augmentation:
   # Set true to apply Tier-2 photometric aug + on-the-fly Hessian recompute.
@@ -94,7 +94,7 @@ model:
   input: "channels"
   # Which of the 6 channels to use (input="channels" only).
   # 0=H&E  1=LocalMaxima  2=SaddlePoints  3=HessianDet  4=SDFApprox  5=EigRatio
-  channels: [0, 1, 2, 3, 4]
+  channels: [0, 1, 2, 3, 4, 5]
   base_filters: 64
   num_levels: 4
   use_batch_norm: true
