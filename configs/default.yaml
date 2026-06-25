@@ -1,7 +1,3 @@
-# Default configuration for Hessian-Guided Feature Injection U-Net
-# All hyperparameters are defined here. Scenario configs override specific keys
-# under their "base:" section; per-experiment overrides go in "experiments[].overrides:".
-
 data:
   # CryoNuSeg v4 (Kaggle) layout:
   #   data/raw/cryonuseg/tissue images/  -> 30 H&E images (.tif, 512x512)

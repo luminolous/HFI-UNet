@@ -1,11 +1,3 @@
-# Experiment 3: Loss Function Ablation (answers RQ3)
-#
-# Tests 8 loss weight combinations on the proposed architecture (6ch multihead).
-# Isolates contribution of each loss component: Dice, SDF regression, Boundary.
-#
-# All values inherit from configs/default.yaml. Only deltas appear here.
-# Launched from notebooks/run_experiments.ipynb.
-
 scenario:
   name: "exp3_loss_ablation"
   description: "Loss ablation: 8 weight combinations on proposed 6ch multihead"

@@ -1,27 +1,9 @@
-# Experiment 4: Channel Ablation (answers RQ4)
-#
-# Progressively adds Hessian-derived channels to isolate each channel's contribution.
-# All runs use multihead architecture and the proposed full combined loss.
-#
-# Channel index legend:
-#   0 = H&E nucleus (grayscale)
-#   1 = Local Maxima (blob centers)
-#   2 = Saddle Points (touching boundaries)
-#   3 = Hessian Determinant (curvature magnitude)
-#   4 = SDF Approximation (distance proxy)
-#   5 = Eigenvalue Ratio (blob vs ridge selector)
-#
-# All values inherit from configs/default.yaml. Only deltas appear here.
-# Launched from notebooks/run_experiments.ipynb.
-
 scenario:
   name: "exp4_channel_ablation"
   description: "Channel ablation: incremental Hessian channel contribution"
   output_root: "outputs/exp4_channel_ablation"
 
 seeds: [42, 123, 2024]
-
-# base: (empty) - inherit defaults (multihead + 6 channels + proposed loss)
 
 experiments:
 
