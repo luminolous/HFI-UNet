@@ -1,3 +1,7 @@
+# Default configuration for Hessian-Guided Feature Injection U-Net
+# All hyperparameters are defined here. Scenario configs override specific keys
+# under their "base:" section; per-experiment overrides go in "experiments[].overrides:".
+
 data:
   # CryoNuSeg v4 (Kaggle) layout:
   #   data/raw/cryonuseg/tissue images/  -> 30 H&E images (.tif, 512x512)
@@ -46,7 +50,7 @@ features:
   # A single value = legacy single-scale (default, keeps current results).
   # To TEST the improvement, set e.g. [1.0, 2.0, 4.0], re-run preprocessing,
   # and compare touch_merge_rate on VAL (src.evaluation.touching_eval).
-  hessian_scales: [1.0, 2.0, 4.0]
+  hessian_scales: [1.0]
   hessian_scale_gamma: 1.0
   # "gaussian" (recommended, fused smoothing+derivative) or "sobel" (legacy)
   hessian_derivative_method: "gaussian"
@@ -60,8 +64,8 @@ features:
   # When enabled, those channels are pulled toward their neutral value by the
   # curvature energy. Opt-in; gate_eps must be tuned on VAL -- start ~0.01 and
   # raise until the background goes quiet without erasing real structure.
-  magnitude_gate: true
-  gate_eps: 0.05
+  magnitude_gate: false
+  gate_eps: 0.01
 
 augmentation:
   # Set true to apply Tier-2 photometric aug + on-the-fly Hessian recompute.
@@ -90,7 +94,7 @@ model:
   input: "channels"
   # Which of the 6 channels to use (input="channels" only).
   # 0=H&E  1=LocalMaxima  2=SaddlePoints  3=HessianDet  4=SDFApprox  5=EigRatio
-  channels: [0, 1, 2, 3, 4, 5]
+  channels: [0, 1, 2, 3, 4]
   base_filters: 64
   num_levels: 4
   use_batch_norm: true
