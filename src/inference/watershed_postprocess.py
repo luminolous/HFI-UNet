@@ -231,7 +231,8 @@ def semantic_to_instances(
 
     Returns:
         Integer array with shape (H, W). Each nucleus is a unique label. Small
-        instances are removed and holes are filled, as in the SDF path.
+        instances are removed. Holes are filled before the watershed, because a
+        hole would otherwise split its nucleus into several instances.
     """
     from scipy.ndimage import distance_transform_edt
 
@@ -243,6 +244,7 @@ def semantic_to_instances(
     if not binary.any():
         return np.zeros_like(binary_mask, dtype=np.int32)
 
+    binary = binary_fill_holes(binary)
     dt = distance_transform_edt(binary).astype(np.float64)
     # exclude_border=False: a nucleus cut by the image border has its peak at
     # the border and would otherwise get no seed and disappear.

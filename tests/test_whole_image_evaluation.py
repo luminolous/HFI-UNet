@@ -93,11 +93,11 @@ def test_nucleus_at_image_border_is_kept():
 
 
 def test_semantic_path_fills_holes():
-    """A hole is filled when the watershed leaves one instance around it."""
+    """A central hole must not split the nucleus into several instances."""
     yy, xx = np.mgrid[:40, :40]
     disc = (yy - 20) ** 2 + (xx - 20) ** 2 <= 8**2
     mask = disc.astype(np.uint8)
-    mask[20, 14] = 0
+    mask[19:22, 19:22] = 0
     result = semantic_to_instances(mask, get_config())
     assert len(np.unique(result[disc])) == 1
     assert np.array_equal(result > 0, disc)
