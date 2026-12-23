@@ -1,5 +1,6 @@
 """File I/O utilities for saving and loading arrays and model checkpoints."""
 
+import json
 import os
 from typing import Any
 
@@ -11,6 +12,8 @@ __all__ = [
     "save_checkpoint",
     "load_checkpoint",
     "ensure_dir",
+    "write_json",
+    "read_json",
 ]
 
 
@@ -21,6 +24,21 @@ def ensure_dir(path: str) -> None:
         path: Directory path to create.
     """
     os.makedirs(path, exist_ok=True)
+
+
+def write_json(data: Any, path: str) -> None:
+    """Write data as JSON. An interrupted write never leaves a partial file."""
+    partial = f"{path}.partial"
+    with open(partial, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(partial, path)
+
+
+def read_json(path: str) -> Any:
+    """Read a JSON file."""
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def save_numpy(array: np.ndarray, path: str) -> None:

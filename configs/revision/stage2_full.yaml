@@ -1,0 +1,41 @@
+# Stage 2: full CryoNuSeg experiment. 5 variants x 5 folds x 3 seeds = 75 runs.
+# Test metrics are computed here, once. See "Stage 2" in
+# AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+
+scenario:
+  name: "stage2_full"
+  description: "All variants on all cross-organ folds"
+  output_root: "outputs/stage2_full"
+
+eval_split: "test"
+folds: [0, 1, 2, 3, 4]
+seeds: [42, 123, 2024]
+
+base:
+  model: {type: "base", channels: [0, 1, 2, 3, 4, 5]}
+  loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+  features:
+    hessian_scales: TBD  # from Stage 1, as a list with one sigma
+  training:
+    learning_rate: TBD   # from Stage 0
+    max_epochs: TBD      # from Stage 0
+
+experiments:
+  - name: "rgb"
+    overrides:
+      model: {input: "rgb"}
+  - name: "rgb_hess"
+    overrides:
+      model: {input: "rgb_channels"}
+  - name: "rgb_noise"
+    overrides:
+      model: {input: "rgb_noise"}
+  - name: "rgb_ch2"
+    overrides:
+      model: {input: "rgb_channels", channels: [1]}
+  # Instances come from the semantic head, as in every other variant. The
+  # boundary head is used in training only, and the SDF head is not trained.
+  - name: "rgb_hess_db"
+    overrides:
+      model: {type: "multihead", input: "rgb_channels"}
+      loss: {dice_weight: 0.5, sdf_weight: 0.0, boundary_weight: 0.5}

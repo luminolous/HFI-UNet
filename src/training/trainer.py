@@ -1,6 +1,8 @@
 """Training loop with composable low-level functions and high-level Trainer class."""
 
 import logging
+import time
+from itertools import islice
 from typing import Callable, Dict, List, Optional
 
 import numpy as np
@@ -100,12 +102,16 @@ def train_one_epoch(
     callbacks: Optional[List] = None,
     scaler: Optional["torch.cuda.amp.GradScaler"] = None,
     use_amp: bool = False,
+    max_steps: Optional[int] = None,
 ) -> Dict[str, float]:
-    """Train one epoch and return averaged loss components."""
+    """Train one epoch and return averaged loss components.
+
+    With max_steps, the epoch ends after at most that many batches.
+    """
     accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
     n = 0
 
-    for batch in dataloader:
+    for batch in islice(dataloader, max_steps):
         step_losses = train_one_step(
             model, batch, loss_fn, optimizer, device, scaler=scaler, use_amp=use_amp
         )
@@ -204,6 +210,11 @@ class Trainer:
         config: Configuration dict. Reads training.max_epochs, training.device.
         callbacks: Optional list of Callback instances.
         scheduler: Optional LR scheduler updated at the end of each epoch.
+        max_steps: Stop after this many training steps (one validation follows).
+        epoch_limit: Stop after this many epochs, if below training.max_epochs.
+
+    Raises:
+        RuntimeError: If training.device is "cuda" and no GPU is available.
     """
 
     def __init__(
@@ -216,6 +227,8 @@ class Trainer:
         config: dict,
         callbacks: Optional[List] = None,
         scheduler=None,
+        max_steps: Optional[int] = None,
+        epoch_limit: Optional[int] = None,
     ) -> None:
         self.model = model
         self.train_loader = train_loader
@@ -229,10 +242,16 @@ class Trainer:
 
         train_cfg = config.get("training", {})
         self.max_epochs: int = train_cfg.get("max_epochs", 100)
-        device_str: str = train_cfg.get("device", "cpu")
-        self.device = torch.device(
-            device_str if torch.cuda.is_available() or device_str == "cpu" else "cpu"
-        )
+        if epoch_limit is not None:
+            self.max_epochs = min(self.max_epochs, epoch_limit)
+        self.max_steps = max_steps
+        self.epoch_seconds: List[float] = []  # training plus validation
+        self.device = torch.device(train_cfg.get("device", "cpu"))
+        if self.device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError(
+                "training.device is 'cuda' but PyTorch finds no GPU. "
+                "Install a CUDA build of torch, or set training.device: cpu."
+            )
         self.model.to(self.device)
 
         # Mixed precision: only on CUDA, opt-out via training.amp: false.
@@ -265,7 +284,9 @@ class Trainer:
         Returns:
             History dict mapping metric names to lists of per-epoch values.
         """
+        steps_left = self.max_steps
         for epoch in range(1, self.max_epochs + 1):
+            epoch_start = time.perf_counter()
             for cb in self.callbacks:
                 if hasattr(cb, "on_epoch_start"):
                     cb.on_epoch_start(epoch)
@@ -273,8 +294,10 @@ class Trainer:
             train_losses = train_one_epoch(
                 self.model, self.train_loader, self.loss_fn,
                 self.optimizer, self.device, self.callbacks,
-                scaler=self.scaler, use_amp=self.use_amp,
+                scaler=self.scaler, use_amp=self.use_amp, max_steps=steps_left,
             )
+            if steps_left is not None:
+                steps_left = max(0, steps_left - len(self.train_loader))
 
             val_results: Dict[str, float] = {}
             if self.val_loader is not None:
@@ -311,6 +334,7 @@ class Trainer:
                 "val": val_results,
                 "lr": lr,
             }
+            self.epoch_seconds.append(time.perf_counter() - epoch_start)
             stop = False
             for cb in self.callbacks:
                 if hasattr(cb, "on_epoch_end"):
@@ -320,6 +344,9 @@ class Trainer:
 
             if stop:
                 self.logger.info("Early stopping triggered at epoch %d.", epoch)
+                break
+            if steps_left == 0:
+                self.logger.info("Stopped after %d training steps.", self.max_steps)
                 break
 
         return self.history

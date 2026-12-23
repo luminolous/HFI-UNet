@@ -69,7 +69,8 @@ def build_dataloader(
 
     input_mode: str = model_cfg.get("input", "channels")
     channels: List[int] = model_cfg.get("channels", list(range(6)))
-    num_workers: int = train_cfg.get("num_workers", 0)
+    workers_key = "num_workers" if split == "train" else "eval_num_workers"
+    num_workers: int = train_cfg.get(workers_key, 0)
     synthetic_mode: bool = data_cfg.get("synthetic_mode", False)
     synthetic_size: int = data_cfg.get("synthetic_size", 64)
     synthetic_count: int = data_cfg.get("synthetic_count", 8)

@@ -8,9 +8,14 @@ Two config formats are supported:
 
   Scenario format (experiment_*.yaml):
       scenario:   {name, description, output_root}
+      eval_split: "val" or "test", the only split evaluated after training
+      folds:      list of ints
       seeds:      list of ints
       base:       flat config overrides applied to every experiment
       experiments: list of {name, overrides}
+
+  A setting that waits for a decision has the value TBD. The loader refuses the
+  file while one remains.
 
   load_scenario_config() handles both formats and always returns the expanded
   scenario dict. Use it as the entry point from run.py.
@@ -22,7 +27,20 @@ from typing import Any, Dict, List
 
 import yaml
 
-__all__ = ["load_config", "merge_configs", "get_config", "load_scenario_config"]
+from src.utils.logger import get_logger
+
+__all__ = [
+    "TBD",
+    "load_config",
+    "merge_configs",
+    "get_config",
+    "find_tbd",
+    "load_scenario_config",
+]
+
+TBD = "TBD"
+
+logger = get_logger("config_loader")
 
 _DEFAULT_CONFIG_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "configs", "default.yaml"
@@ -90,7 +108,31 @@ def get_config(path: str = None) -> dict:
     return merge_configs(default, override)
 
 
-def load_scenario_config(path: str) -> dict:
+def find_tbd(node: Any, path: str = "") -> List[str]:
+    """Return the paths of all settings that are still TBD."""
+    if isinstance(node, dict):
+        items = [(f"{path}.{key}".lstrip("."), value) for key, value in node.items()]
+    elif isinstance(node, list):
+        items = [(f"{path}[{i}]", value) for i, value in enumerate(node)]
+    else:
+        return [path] if node == TBD else []
+    return [found for child, value in items for found in find_tbd(value, child)]
+
+
+def _drop_tbd(node: Any) -> Any:
+    """Return a copy without the keys whose value holds a TBD."""
+    if isinstance(node, dict):
+        return {
+            key: _drop_tbd(value)
+            for key, value in node.items()
+            if value != TBD and not (isinstance(value, list) and TBD in value)
+        }
+    if isinstance(node, list):
+        return [_drop_tbd(value) for value in node]
+    return node
+
+
+def load_scenario_config(path: str, default_for_tbd: bool = False) -> dict:
     """Load and expand a scenario configuration file.
 
     Handles both flat configs (single experiment, backward compat) and the
@@ -98,6 +140,8 @@ def load_scenario_config(path: str) -> dict:
 
     Returns a dict with:
         scenario:     {name, description, output_root}
+        eval_split:   "val", "test", or None if the file does not say
+        folds:        list of folds (default: data.fold of the base config)
         seeds:        list of seed integers
         base:         fully-merged base config (default.yaml + base overrides)
         experiments:  list of {name: str, config: dict} where config is the
@@ -105,11 +149,25 @@ def load_scenario_config(path: str) -> dict:
 
     Args:
         path: Path to the scenario YAML file.
+        default_for_tbd: Use the value of default.yaml for every TBD setting.
+            Only for wiring checks, whose results are thrown away.
 
     Returns:
         Expanded scenario dict.
+
+    Raises:
+        ValueError: If a setting is still TBD and default_for_tbd is False.
     """
     raw = load_config(path)
+    undecided = find_tbd(raw)
+    if undecided and not default_for_tbd:
+        raise ValueError(
+            f"{path} has undecided settings (TBD): {', '.join(undecided)}. "
+            "Fill them in after the decision required by the protocol."
+        )
+    if undecided:
+        logger.info("Using default.yaml for undecided settings: %s", ", ".join(undecided))
+        raw = _drop_tbd(raw)
     default_path = os.path.normpath(_DEFAULT_CONFIG_PATH)
     default = load_config(default_path)
 
@@ -123,6 +181,8 @@ def load_scenario_config(path: str) -> dict:
                 "description": "Single experiment from flat config",
                 "output_root": merged.get("training", {}).get("checkpoint_dir", "outputs/default"),
             },
+            "eval_split": raw.get("eval_split"),
+            "folds": [merged["data"]["fold"]],
             "seeds": [seed],
             "base": merged,
             "experiments": [{"name": "default", "config": merged}],
@@ -145,6 +205,8 @@ def load_scenario_config(path: str) -> dict:
 
     return {
         "scenario": scenario_block,
+        "eval_split": raw.get("eval_split"),
+        "folds": raw.get("folds", [base_config["data"]["fold"]]),
         "seeds": raw.get("seeds", [42]),
         "base": base_config,
         "experiments": experiments,

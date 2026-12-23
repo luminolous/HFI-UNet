@@ -75,7 +75,9 @@ def get_scheduler(
     scheduler_type = train_cfg.get("lr_scheduler", "cosine").lower()
 
     if scheduler_type == "cosine":
-        t_max = train_cfg.get("cosine_t_max", 50)
+        t_max = train_cfg.get("cosine_t_max")
+        if t_max is None:  # one cosine decay over the full epoch budget
+            t_max = train_cfg["max_epochs"]
         return get_cosine_scheduler(optimizer, t_max=t_max)
 
     if scheduler_type == "plateau":

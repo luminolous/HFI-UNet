@@ -1,6 +1,6 @@
 """Run merge/split + touching-nucleus diagnostics on trained checkpoints.
 
-Loads each variant's best.pth (per seed) from a scenario's output_root, runs
+Loads each variant's best.pth (per fold and seed) from a scenario's output_root, runs
 inference on a chosen split, and prints a per-variant table of fine-grained
 errors. This is the direct test of whether a channel (e.g. the saddle map)
 reduces merges on touching nuclei -- an effect global AJI dilutes.
@@ -9,8 +9,8 @@ Defaults to the VALIDATION split on purpose: develop / inspect on val and keep
 the test set untouched for the single final report.
 
 Usage:
-    python -m src.evaluation.touching_eval --config configs/legacy/experiment_3_channel_ablation.yaml
-    python -m src.evaluation.touching_eval --config configs/legacy/experiment_1_architecture.yaml --split val
+    python -m src.evaluation.touching_eval --config configs/revision/stage1_pilot.yaml
+    python -m src.evaluation.touching_eval --config configs/revision/stage1_pilot.yaml --split val
 """
 
 import argparse
@@ -24,6 +24,7 @@ from src.evaluation import compute_aji_single
 from src.evaluation.merge_split import compute_touching_diagnostics
 from src.inference.predictor import forward_whole_image, size_multiple
 from src.inference.watershed_postprocess import predictions_to_instances
+from src.training.scenario_runner import list_runs, resolve_config
 from src.training.train_pipeline import build_dataloader, build_model
 from src.utils.config_loader import load_scenario_config
 from src.utils.logger import get_logger
@@ -66,38 +67,33 @@ def _eval_one(model: torch.nn.Module, loader, config: dict, device) -> Dict[str,
 
 
 def run_touching_diagnostics(config_path: str, split: str = "val") -> dict:
-    """Evaluate every (variant, seed) checkpoint of a scenario on `split`.
+    """Evaluate every (variant, fold, seed) checkpoint of a scenario on `split`.
 
     Args:
-        config_path: Path to a scenario YAML (e.g. configs/legacy/experiment_3_channel_ablation.yaml).
+        config_path: Path to a scenario YAML (e.g. configs/revision/stage1_pilot.yaml).
         split: Dataset split to evaluate on. Defaults to "val".
 
     Returns:
-        Dict mapping variant name to its list of per-seed metric dicts.
+        Dict mapping variant name to its list of per-run metric dicts.
     """
     cfg = load_scenario_config(config_path)
     output_root = cfg["scenario"]["output_root"]
-    seeds = cfg["seeds"]
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     logger.info("Touching diagnostics | scenario=%s | split=%s | device=%s",
                 cfg["scenario"].get("name"), split, device)
 
     results: Dict[str, List[dict]] = {}
-    for exp in cfg["experiments"]:
-        name = exp["name"]
-        ecfg = exp["config"]
-        per_seed: List[dict] = []
-        for seed in seeds:
-            ckpt = os.path.join(output_root, name, f"seed_{seed}", "best.pth")
-            if not os.path.isfile(ckpt):
-                logger.warning("  [%s seed %s] checkpoint missing: %s", name, seed, ckpt)
-                continue
-            model = build_model(ecfg)
-            model.load_state_dict(torch.load(ckpt, map_location="cpu"))
-            loader = build_dataloader(ecfg, split)
-            per_seed.append(_eval_one(model, loader, ecfg, device))
-        results[name] = per_seed
+    for run in list_runs(cfg):
+        per_run = results.setdefault(run.variant, [])
+        ckpt = os.path.join(run.folder(output_root), "best.pth")
+        if not os.path.isfile(ckpt):
+            logger.warning("  [%s] checkpoint missing: %s", run.label(), ckpt)
+            continue
+        run_cfg = resolve_config(run)["config"]
+        model = build_model(run_cfg)
+        model.load_state_dict(torch.load(ckpt, map_location="cpu"))
+        per_run.append(_eval_one(model, build_dataloader(run_cfg, split), run_cfg, device))
 
     _print_table(results, split)
     return results

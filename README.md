@@ -160,7 +160,7 @@ The smoke test verifies the end-to-end pipeline on synthetic data without needin
 python run.py --smoke-test
 ```
 
-This builds the model, runs two epochs on a tiny synthetic scenario, evaluates, and writes results under `outputs/smoke_test/`. If this passes, the pipeline is wired correctly.
+This builds the model, runs two epochs on a tiny synthetic scenario, and evaluates, in a temporary folder that is removed afterwards. If this passes, the pipeline is wired correctly.
 
 ### Preprocessing
 

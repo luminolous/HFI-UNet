@@ -1,8 +1,8 @@
 """Training module: trainer, callbacks, scheduler, and scenario runner.
 
 Public entry points:
-    run_scenario(scenario_cfg, resume=True)  -- launch one full scenario from a notebook or script.
-    Trainer                                  -- lower-level per-seed orchestrator.
+    run_scenario(scenario_cfg)  -- do all unfinished runs of a scenario.
+    Trainer                     -- training loop of a single run.
 """
 
 from src.training.callbacks import (

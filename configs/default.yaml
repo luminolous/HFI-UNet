@@ -106,7 +106,7 @@ model:
   # Which of the 6 channels to use (all inputs except "rgb").
   # 0=H&E  1=LocalMaxima  2=SaddlePoints  3=HessianDet  4=SDFApprox  5=EigRatio
   channels: [0, 1, 2, 3, 4, 5]
-  base_filters: 64
+  base_filters: 32
   num_levels: 4
   use_batch_norm: true
 
@@ -126,7 +126,8 @@ loss:
   sdf_boundary_band: 0.2
 
 training:
-  batch_size: 64
+  # If 8 does not fit in GPU memory, use 4 for every variant.
+  batch_size: 8
   max_epochs: 50
   learning_rate: 0.0002
   optimizer: "adam"
@@ -134,16 +135,23 @@ training:
   adam_beta2: 0.999
   adam_eps: 1.0e-8
   lr_scheduler: "cosine"
-  # Set equal to max_epochs for a single smooth cosine decay (no warm restart).
-  cosine_t_max: 50
+  # Length of the cosine decay in epochs. null: max_epochs, so one decay over
+  # the full budget.
+  cosine_t_max: null
   plateau_patience: 10
   plateau_factor: 0.5
+  # Off: every variant gets the same number of updates. The patience only
+  # matters when this is true.
+  early_stopping: false
   early_stopping_patience: 10
   monitor_metric: "val_aji"
-  num_workers: 8
+  # Loader processes for training patches, and for each val or test loader.
+  # On Windows every process imports torch, so many workers exhaust the RAM.
+  num_workers: 4
+  eval_num_workers: 2
   prefetch_factor: 4
   amp: true
-  device: "cuda"   # override to "cuda" if GPU available
+  device: "cuda"   # raises an error if there is no GPU; "cpu" for tests
   seed: 42
 
 inference:

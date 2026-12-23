@@ -1,0 +1,38 @@
+# Stage 1: pilot. 4 variants x 3 folds x 2 seeds = 24 runs, validation split
+# only. Decides sigma and the framing of the paper. See "Stage 1" in
+# AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+
+scenario:
+  name: "stage1_pilot"
+  description: "Sigma choice and framing, validation metrics only"
+  output_root: "outputs/stage1_pilot"
+
+eval_split: "val"
+folds: [0, 1, 2]
+seeds: [42, 123]
+
+base:
+  model: {type: "base", channels: [0, 1, 2, 3, 4, 5]}
+  loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+  training:
+    learning_rate: TBD   # from Stage 0
+    max_epochs: TBD      # from Stage 0
+
+experiments:
+  - name: "rgb"
+    overrides:
+      model: {input: "rgb"}
+  - name: "rgb_hess_s1"
+    overrides:
+      model: {input: "rgb_channels"}
+      features: {hessian_scales: [1.0]}
+  - name: "rgb_hess_s3"
+    overrides:
+      model: {input: "rgb_channels"}
+      features: {hessian_scales: [3.0]}
+  - name: "rgb_noise"
+    overrides:
+      model: {input: "rgb_noise"}
+      # The protocol gives rgb_noise the sigma chosen for rgb_hess, which is
+      # only known after the rgb_hess runs above.
+      features: {hessian_scales: TBD}

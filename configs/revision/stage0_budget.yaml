@@ -1,0 +1,26 @@
+# Stage 0: training budget. 2 runs, validation split only.
+# Decides the learning rate and the number of epochs for all variants. See
+# "Stage 0" in AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+
+scenario:
+  name: "stage0_budget"
+  description: "Learning rate and epoch budget on the RGB baseline"
+  output_root: "outputs/stage0_budget"
+
+eval_split: "val"
+folds: [0]
+seeds: [42]
+
+base:
+  model: {type: "base", input: "rgb"}
+  loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+  training:
+    max_epochs: 150
+
+experiments:
+  - name: "rgb_lr2e-4"
+    overrides:
+      training: {learning_rate: 0.0002}
+  - name: "rgb_lr1e-3"
+    overrides:
+      training: {learning_rate: 0.001}
