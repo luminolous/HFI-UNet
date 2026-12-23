@@ -1,3 +1,8 @@
+# LEGACY: this scenario produced the invalid first round. Do not run it for new
+# results and do not cite its numbers. The known defects are listed in CLAUDE.md;
+# the replacement design is in AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+# Kept only as a record of what was run.
+#
 # Experiment 4: Channel Ablation (answers RQ4)
 #
 # Progressively adds Hessian-derived channels to isolate each channel's contribution.
@@ -40,8 +45,11 @@ experiments:
     overrides:
       model: {channels: [0, 1, 2, 3]}
 
+  # Explicit on purpose: with empty overrides this variant inherited all six
+  # channels from default.yaml and duplicated ch1_2_3_4_5_6.
   - name: "ch1_2_3_4_5"
-    overrides: {}
+    overrides:
+      model: {channels: [0, 1, 2, 3, 4]}
 
   - name: "ch1_2_3_4_5_6"
     overrides:

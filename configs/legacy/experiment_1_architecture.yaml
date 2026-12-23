@@ -1,3 +1,8 @@
+# LEGACY: this scenario produced the invalid first round. Do not run it for new
+# results and do not cite its numbers. The known defects are listed in CLAUDE.md;
+# the replacement design is in AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+# Kept only as a record of what was run.
+#
 # Experiment 1: Architecture Ablation (answers RQ1)
 #
 # Compares 4 configurations from simplest baseline to the proposed model.

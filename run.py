@@ -2,7 +2,7 @@
 """HFI-UNet single entry point.
 
 Usage:
-    python run.py --config configs/experiment_1_architecture.yaml
+    python run.py --config configs/legacy/experiment_1_architecture.yaml
     python run.py --smoke-test
 """
 
@@ -71,7 +71,7 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  python run.py --config configs/experiment_1_architecture.yaml\n"
+            "  python run.py --config configs/legacy/experiment_1_architecture.yaml\n"
             "  python run.py --smoke-test\n"
         ),
     )

@@ -1,3 +1,8 @@
+# LEGACY: this scenario produced the invalid first round. Do not run it for new
+# results and do not cite its numbers. The known defects are listed in CLAUDE.md;
+# the replacement design is in AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+# Kept only as a record of what was run.
+#
 # Experiment 3: Loss Function Ablation (answers RQ3)
 #
 # Tests 8 loss weight combinations on the proposed architecture (6ch multihead).
@@ -33,9 +38,12 @@ experiments:
       loss: {dice_weight: 0.0, sdf_weight: 1.0, boundary_weight: 0.0}
       inference: {postprocess: "sdf"}
 
-  - name: "boundary_only"
-    overrides:
-      loss: {dice_weight: 0.0, sdf_weight: 0.0, boundary_weight: 1.0}
+  # Disabled: only the boundary head is trained here, but instances are extracted
+  # from the semantic mask (or the SDF), whose heads stay untrained. The score
+  # therefore measures random output, not the boundary loss.
+  # - name: "boundary_only"
+  #   overrides:
+  #     loss: {dice_weight: 0.0, sdf_weight: 0.0, boundary_weight: 1.0}
 
   # Two-component combinations
   - name: "dice_sdf"
