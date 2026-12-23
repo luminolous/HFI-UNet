@@ -8,7 +8,8 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from src.evaluation import compute_all_metrics_single
+from src.evaluation import compute_aji_single, compute_dice_single
+from src.inference.predictor import forward_whole_image, size_multiple
 from src.inference.watershed_postprocess import predictions_to_instances
 from src.utils.logger import get_logger
 
@@ -133,9 +134,11 @@ def validate(
 
     For each batch computes:
       - Loss components ("total", "dice", "sdf", "boundary")
-      - Per-image AJI, PQ, SQ, RQ, Dice, BoundaryF1 (averaged over images)
+      - Per-image AJI and Dice of the instance maps (averaged over images)
 
-    Instance metrics use val_aji, val_pq, ... keys to distinguish from loss components.
+    Only the metrics needed to pick a checkpoint are computed here. The full set
+    is computed once, at the end of a run (src.evaluation.evaluator). A failing
+    image raises; it is never counted as zero.
 
     Args:
         model: Neural network in eval mode.
@@ -146,13 +149,11 @@ def validate(
 
     Returns:
         Dict with keys: "total", "dice", "sdf", "boundary" (losses),
-        plus "val_aji", "val_pq", "val_sq", "val_rq", "val_dice", "val_boundary_f1".
+        plus "val_aji" and "val_dice".
     """
     loss_accum: Dict[str, float] = {"total": 0.0, "dice": 0.0, "sdf": 0.0, "boundary": 0.0}
-    metric_accum: Dict[str, float] = {
-        "val_aji": 0.0, "val_pq": 0.0, "val_sq": 0.0, "val_rq": 0.0,
-        "val_dice": 0.0, "val_boundary_f1": 0.0,
-    }
+    metric_accum: Dict[str, float] = {"val_aji": 0.0, "val_dice": 0.0}
+    multiple = size_multiple(config)
     n_batches = 0
     n_images = 0
 
@@ -165,7 +166,7 @@ def validate(
                 "sdf": batch["sdf"].to(device),
                 "boundary": batch["boundary"].to(device),
             }
-            predictions = model(image)
+            predictions = forward_whole_image(model, image, multiple)
             loss_dict = loss_fn(predictions, targets)
 
             for k in loss_accum:
@@ -178,21 +179,9 @@ def validate(
                 pred_b = {k: v[b : b + 1] for k, v in predictions.items()}
                 gt_inst = batch["instance_mask"][b].numpy()
 
-                try:
-                    pred_inst = predictions_to_instances(pred_b, config)
-                    m = compute_all_metrics_single(pred_inst, gt_inst)
-                    metric_accum["val_aji"] += m["aji"]
-                    metric_accum["val_pq"] += m["pq"]
-                    metric_accum["val_sq"] += m["sq"]
-                    metric_accum["val_rq"] += m["rq"]
-                    metric_accum["val_dice"] += m["dice"]
-                    metric_accum["val_boundary_f1"] += m["boundary_f1"]
-                except Exception as exc:
-                    # Count as a zero-metric image (a failed prediction is a
-                    # genuine failure) but surface it -- silent swallowing hid
-                    # postprocessing bugs and unfairly penalized variants that
-                    # threw more often.
-                    logger.warning("val instance metric failed for one image: %s", exc)
+                pred_inst = predictions_to_instances(pred_b, config)
+                metric_accum["val_aji"] += compute_aji_single(pred_inst, gt_inst)
+                metric_accum["val_dice"] += compute_dice_single(pred_inst, gt_inst)
                 n_images += 1
 
     result = {k: v / max(1, n_batches) for k, v in loss_accum.items()}
@@ -261,8 +250,7 @@ class Trainer:
             # Validation loss components
             "val_loss": [], "val_dice_loss": [], "val_sdf_loss": [], "val_boundary_loss": [],
             # Validation instance metrics (used for early stopping and checkpointing)
-            "val_aji": [], "val_pq": [], "val_sq": [], "val_rq": [],
-            "val_dice": [], "val_boundary_f1": [],
+            "val_aji": [], "val_dice": [],
         }
 
     def _current_lr(self) -> Optional[float]:
@@ -305,8 +293,8 @@ class Trainer:
                 self.history["val_dice_loss"].append(val_results.get("dice", 0.0))
                 self.history["val_sdf_loss"].append(val_results.get("sdf", 0.0))
                 self.history["val_boundary_loss"].append(val_results.get("boundary", 0.0))
-                for mk in ("val_aji", "val_pq", "val_sq", "val_rq", "val_dice", "val_boundary_f1"):
-                    self.history[mk].append(val_results.get(mk, 0.0))
+                for mk in ("val_aji", "val_dice"):
+                    self.history[mk].append(val_results[mk])
 
             if self.scheduler is not None:
                 if isinstance(self.scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):

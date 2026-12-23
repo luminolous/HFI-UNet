@@ -17,7 +17,7 @@ from typing import Dict
 import numpy as np
 import torch
 import torch.nn as nn
-from scipy.ndimage import binary_fill_holes, label
+from scipy.ndimage import binary_fill_holes, find_objects, label
 
 # Lazily imported to avoid hard import-time failure when scikit-image is not
 # installed yet. Actual functions raise ImportError at call time if missing.
@@ -90,6 +90,7 @@ def find_instance_seeds(
         neg_sdf,
         min_distance=min_distance,
         threshold_abs=threshold_abs,
+        exclude_border=False,  # keep nuclei that the image border cuts
     )
     seed_map = np.zeros(sdf.shape, dtype=bool)
     if len(coordinates) > 0:
@@ -141,12 +142,9 @@ def clean_small_instances(
     Returns:
         Integer array with same shape, small instances zeroed out.
     """
+    areas = np.bincount(instance_map.ravel())
     result = instance_map.copy()
-    instance_ids = np.unique(result)
-    instance_ids = instance_ids[instance_ids != 0]
-    for iid in instance_ids:
-        if (result == iid).sum() < min_area:
-            result[result == iid] = 0
+    result[areas[instance_map] < min_area] = 0
     return result
 
 
@@ -155,6 +153,8 @@ def fill_holes_per_instance(instance_map: np.ndarray) -> np.ndarray:
 
     Holes within instances arise from thin boundaries in the SDF prediction.
     Each instance is processed independently to avoid merging adjacent instances.
+    Only background pixels are filled: an instance that lies inside a hole of
+    another one is kept.
 
     Args:
         instance_map: Integer array with shape (H, W). 0 = background.
@@ -163,12 +163,13 @@ def fill_holes_per_instance(instance_map: np.ndarray) -> np.ndarray:
         Integer array with same shape, holes within each instance filled.
     """
     result = instance_map.copy()
-    instance_ids = np.unique(result)
-    instance_ids = instance_ids[instance_ids != 0]
-    for iid in instance_ids:
-        binary = (result == iid)
-        filled = binary_fill_holes(binary)
-        result[filled & ~binary] = iid
+    # A hole never extends beyond the bounding box of its instance.
+    for iid, box in enumerate(find_objects(instance_map), start=1):
+        if box is None:
+            continue
+        filled = binary_fill_holes(instance_map[box] == iid)
+        region = result[box]
+        region[filled & (region == 0)] = iid
     return result
 
 
@@ -229,7 +230,8 @@ def semantic_to_instances(
                 watershed_min_distance, min_instance_area.
 
     Returns:
-        Integer array with shape (H, W). Each nucleus is a unique label.
+        Integer array with shape (H, W). Each nucleus is a unique label. Small
+        instances are removed and holes are filled, as in the SDF path.
     """
     from scipy.ndimage import distance_transform_edt
 
@@ -242,7 +244,9 @@ def semantic_to_instances(
         return np.zeros_like(binary_mask, dtype=np.int32)
 
     dt = distance_transform_edt(binary).astype(np.float64)
-    coordinates = _peak_local_max(dt, min_distance=min_dist)
+    # exclude_border=False: a nucleus cut by the image border has its peak at
+    # the border and would otherwise get no seed and disappear.
+    coordinates = _peak_local_max(dt, min_distance=min_dist, exclude_border=False)
     seeds = np.zeros(binary.shape, dtype=bool)
     if len(coordinates) > 0:
         seeds[coordinates[:, 0], coordinates[:, 1]] = True
@@ -251,13 +255,8 @@ def semantic_to_instances(
     instance_map = _watershed(-dt, markers=seed_labels, mask=binary)
     instance_map = instance_map.astype(np.int32)
 
-    result = instance_map.copy()
-    for iid in np.unique(result):
-        if iid == 0:
-            continue
-        if (result == iid).sum() < min_area:
-            result[result == iid] = 0
-    return result
+    instance_map = clean_small_instances(instance_map, min_area=min_area)
+    return fill_holes_per_instance(instance_map)
 
 
 def predictions_to_instances(
@@ -305,7 +304,8 @@ def predictions_to_instances(
         sem_np = sem_t.squeeze().cpu().numpy().astype(np.float32)
     else:
         sem_np = np.squeeze(sem_t).astype(np.float32)
-    binary = (sem_np > 0.5).astype(np.uint8)
+    threshold = config.get("inference", {}).get("semantic_threshold", 0.5)
+    binary = (sem_np > threshold).astype(np.uint8)
     return semantic_to_instances(binary, config)
 
 

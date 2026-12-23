@@ -136,10 +136,10 @@ class CryoNuSegDataset(Dataset):
 
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
         if self.synthetic_mode:
-            return self._generate_synthetic_sample()
+            return self._generate_synthetic_sample(idx)
         return self._load_real_sample(*self.samples[idx])
 
-    def _generate_synthetic_sample(self) -> Dict[str, torch.Tensor]:
+    def _generate_synthetic_sample(self, idx: int) -> Dict[str, torch.Tensor]:
         """Random synthetic sample for smoke testing."""
         rng = np.random.default_rng()
         h = w = self.synthetic_size
@@ -158,7 +158,7 @@ class CryoNuSegDataset(Dataset):
             "sdf": torch.from_numpy(sdf),
             "boundary": torch.from_numpy(boundary),
             "instance_mask": torch.from_numpy(instance_mask),
-            "image_name": "synthetic",
+            "image_name": f"Human_Synthetic_{idx:02d}",
         }
 
     def _load_real_sample(self, name: str, crop: Optional[tuple]) -> Dict[str, torch.Tensor]:

@@ -194,12 +194,12 @@ class LoggingCallback(Callback):
             )
         if val:
             aji = val.get("val_aji")
-            pq = val.get("val_pq")
+            dice = val.get("val_dice")
             val_str = f"val=[L={val.get('total', 0):.4f}"
             if aji is not None:
                 val_str += f" AJI={aji:.4f}"
-            if pq is not None:
-                val_str += f" PQ={pq:.4f}"
+            if dice is not None:
+                val_str += f" Dice={dice:.4f}"
             val_str += "]"
             parts.append(val_str)
         self.logger.info(" | ".join(parts))

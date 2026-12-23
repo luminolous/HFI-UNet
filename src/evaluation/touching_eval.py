@@ -9,8 +9,8 @@ Defaults to the VALIDATION split on purpose: develop / inspect on val and keep
 the test set untouched for the single final report.
 
 Usage:
-    python -m src.evaluation.touching_eval --config configs/experiment_4_channel_ablation.yaml
-    python -m src.evaluation.touching_eval --config configs/experiment_1_architecture.yaml --split val
+    python -m src.evaluation.touching_eval --config configs/legacy/experiment_3_channel_ablation.yaml
+    python -m src.evaluation.touching_eval --config configs/legacy/experiment_1_architecture.yaml --split val
 """
 
 import argparse
@@ -22,6 +22,7 @@ import torch
 
 from src.evaluation import compute_aji_single
 from src.evaluation.merge_split import compute_touching_diagnostics
+from src.inference.predictor import forward_whole_image, size_multiple
 from src.inference.watershed_postprocess import predictions_to_instances
 from src.training.train_pipeline import build_dataloader, build_model
 from src.utils.config_loader import load_scenario_config
@@ -31,36 +32,36 @@ logger = get_logger("touching_eval")
 
 __all__ = ["run_touching_diagnostics"]
 
-# Per-image metrics averaged over the split; touching_pairs is summed.
-_MEAN_KEYS = ("aji", "merge_rate", "split_rate", "touching_merge_rate")
+# Per-image metrics averaged over the split; touching pairs are pooled.
+_MEAN_KEYS = ("aji", "merge_rate", "split_rate")
 
 
 def _eval_one(model: torch.nn.Module, loader, config: dict, device) -> Dict[str, float]:
     model.to(device)
     model.eval()
+    multiple = size_multiple(config)
     acc: Dict[str, List[float]] = {k: [] for k in _MEAN_KEYS}
-    touching_pairs_total = 0
+    pairs = 0
+    merged = 0
 
     with torch.no_grad():
         for batch in loader:
-            image = batch["image"].to(device)
-            preds = model(image)
-            for b in range(image.shape[0]):
+            preds = forward_whole_image(model, batch["image"].to(device), multiple)
+            for b in range(batch["image"].shape[0]):
                 pred_b = {k: v[b : b + 1] for k, v in preds.items()}
                 gt = batch["instance_mask"][b].numpy()
-                try:
-                    inst = predictions_to_instances(pred_b, config)
-                    d = compute_touching_diagnostics(inst, gt)
-                    acc["aji"].append(compute_aji_single(inst, gt))
-                    acc["merge_rate"].append(d["merge_rate"])
-                    acc["split_rate"].append(d["split_rate"])
-                    acc["touching_merge_rate"].append(d["touching_merge_rate"])
-                    touching_pairs_total += d["touching_pairs"]
-                except Exception as exc:
-                    logger.warning("diagnostic failed for one image: %s", exc)
+                inst = predictions_to_instances(pred_b, config)
+                d = compute_touching_diagnostics(inst, gt)
+                acc["aji"].append(compute_aji_single(inst, gt))
+                acc["merge_rate"].append(d["merge_rate"])
+                acc["split_rate"].append(d["split_rate"])
+                pairs += d["touching_pairs"]
+                merged += d["touching_merged"]
 
-    out = {k: (float(np.mean(v)) if v else 0.0) for k, v in acc.items()}
-    out["touching_pairs_total"] = float(touching_pairs_total)
+    out = {k: float(np.mean(v)) for k, v in acc.items()}
+    # Pooled over the split, not a mean over images.
+    out["touching_merge_rate"] = merged / pairs if pairs > 0 else float("nan")
+    out["touching_pairs_total"] = float(pairs)
     return out
 
 
@@ -68,7 +69,7 @@ def run_touching_diagnostics(config_path: str, split: str = "val") -> dict:
     """Evaluate every (variant, seed) checkpoint of a scenario on `split`.
 
     Args:
-        config_path: Path to a scenario YAML (e.g. experiment_4_channel_ablation).
+        config_path: Path to a scenario YAML (e.g. configs/legacy/experiment_3_channel_ablation.yaml).
         split: Dataset split to evaluate on. Defaults to "val".
 
     Returns:

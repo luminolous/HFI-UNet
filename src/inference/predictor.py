@@ -4,8 +4,43 @@ from typing import Dict
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
-__all__ = ["predict_single", "predict_batch", "Predictor"]
+__all__ = [
+    "size_multiple",
+    "forward_whole_image",
+    "predict_single",
+    "predict_batch",
+    "Predictor",
+]
+
+
+def size_multiple(config: dict) -> int:
+    """Return the number that image sides must be divisible by for the U-Net."""
+    return 2 ** config.get("model", {}).get("num_levels", 4)
+
+
+def forward_whole_image(
+    model: nn.Module, images: torch.Tensor, multiple: int
+) -> Dict[str, torch.Tensor]:
+    """Run the fully convolutional model on images of any size.
+
+    Sides that are not divisible by `multiple` are padded at the bottom and
+    right by reflection, and the outputs are cropped back.
+
+    Args:
+        model: Model returning a dict of (B, C, H, W) tensors.
+        images: (B, C, H, W) tensor on the device of the model.
+        multiple: See size_multiple().
+
+    Returns:
+        Dict of output tensors with the input height and width.
+    """
+    height, width = images.shape[-2:]
+    pad_bottom, pad_right = -height % multiple, -width % multiple
+    if pad_bottom or pad_right:
+        images = F.pad(images, (0, pad_right, 0, pad_bottom), mode="reflect")
+    return {k: v[..., :height, :width] for k, v in model(images).items()}
 
 
 def predict_single(

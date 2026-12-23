@@ -160,6 +160,7 @@ inference:
   # Exception: loss-ablation variants whose SEMANTIC head is untrained
   # (dice_weight=0, e.g. sdf_only/sdf_boundary) override this back to "sdf".
   postprocess: "semantic"
+  semantic_threshold: 0.5
   sdf_threshold: 0.0
   watershed_min_distance: 5
   # Seeds are local minima of the SDF deeper than this (normalized units). With
@@ -170,10 +171,10 @@ inference:
   min_instance_area: 10
 
 evaluation:
+  # PQ counts a match when the IoU is strictly greater than this.
   pq_iou_threshold: 0.5
   boundary_tolerance: 2
-  metrics:
-    - "aji"
-    - "pq"
-    - "dice"
-    - "boundary_f1"
+  # Two GT nuclei touch when they lie within this many pixels of each other.
+  touching_distance: 2
+  # A prediction represents a GT nucleus only if it covers this share of it.
+  touching_match_fraction: 0.3

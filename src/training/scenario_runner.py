@@ -17,11 +17,13 @@ Output directory structure:
         summary.csv
         summary.json
         per_seed_metrics.json
+        per_image_metrics.csv
         <experiment_name>/
             seed_<seed>/
                 best.pth
                 history.json
                 test_metrics.json
+                per_image_metrics.csv
 """
 
 import csv
@@ -33,8 +35,13 @@ from typing import Dict, List, Optional
 import numpy as np
 import torch
 
-from src.evaluation import compute_all_metrics_single
-from src.inference.watershed_postprocess import predictions_to_instances
+from src.evaluation.evaluator import (
+    SUMMARY_METRICS,
+    evaluate_loader,
+    pool_metrics,
+    read_per_image_csv,
+    write_per_image_csv,
+)
 from src.training.callbacks import EarlyStopping, LoggingCallback, ModelCheckpoint
 from src.training.lr_scheduler import get_scheduler
 from src.training.train_pipeline import (
@@ -157,6 +164,15 @@ def run_scenario(scenario_config: dict, resume: bool = True) -> dict:
         )
 
     summary = _aggregate_and_report(all_results, scenario_name, output_root, experiments, seeds)
+    per_image = [
+        row
+        for exp in experiments
+        for seed in seeds
+        for row in read_per_image_csv(
+            os.path.join(output_root, exp["name"], f"seed_{seed}", "per_image_metrics.csv")
+        )
+    ]
+    write_per_image_csv(per_image, os.path.join(output_root, "per_image_metrics.csv"))
     return summary
 
 
@@ -245,7 +261,15 @@ def _run_one_seed(
 
     test_loader = build_dataloader(config, "test")
     logger.info("Evaluating on test set (%d samples)...", len(test_loader.dataset))
-    test_metrics = _evaluate_on_loader(model, test_loader, config)
+    rows = evaluate_loader(model, test_loader, config, trainer.device)
+    run_info = {
+        "variant": exp_name, "fold": data_cfg["fold"], "seed": seed, "split": "test",
+    }
+    write_per_image_csv(
+        [{**run_info, **row} for row in rows],
+        os.path.join(output_dir, "per_image_metrics.csv"),
+    )
+    test_metrics = pool_metrics(rows)
 
     # Save test metrics
     test_metrics_path = os.path.join(output_dir, "test_metrics.json")
@@ -265,56 +289,9 @@ def _run_one_seed(
     return {"history": history, "test_metrics": test_metrics}
 
 
-def _evaluate_on_loader(model: torch.nn.Module, loader, config: dict) -> dict:
-    """Run the model on a DataLoader and aggregate instance metrics.
-
-    Args:
-        model: Trained model (eval mode will be set internally).
-        loader: DataLoader. Batches must have "instance_mask".
-        config: Full config dict used for postprocessing parameters.
-
-    Returns:
-        Dict with mean metrics: aji, pq, sq, rq, dice, boundary_f1.
-    """
-    device_str = config.get("training", {}).get("device", "cpu")
-    device = torch.device(
-        device_str if torch.cuda.is_available() or device_str == "cpu" else "cpu"
-    )
-    model.to(device)
-    model.eval()
-
-    accum = {k: 0.0 for k in ("aji", "pq", "sq", "rq", "dice", "boundary_f1")}
-    n = 0
-
-    with torch.no_grad():
-        for batch in loader:
-            image = batch["image"].to(device)
-            predictions = model(image)
-
-            bs = image.shape[0]
-            for b in range(bs):
-                pred_b = {k: v[b : b + 1] for k, v in predictions.items()}
-                gt_inst = batch["instance_mask"][b].numpy()
-                try:
-                    pred_inst = predictions_to_instances(pred_b, config)
-                    m = compute_all_metrics_single(pred_inst, gt_inst)
-                    for k in accum:
-                        accum[k] += m.get(k, 0.0)
-                except Exception as exc:
-                    # Count as zero-metric image but log it; silent swallowing
-                    # hid postprocessing failures in the test metrics.
-                    logger.warning("test instance metric failed for one image: %s", exc)
-                n += 1
-
-    return {k: v / max(1, n) for k, v in accum.items()}
-
-
 # ---------------------------------------------------------------------------
 # Aggregation and reporting
 # ---------------------------------------------------------------------------
-
-_METRIC_KEYS = ("aji", "pq", "sq", "rq", "dice", "boundary_f1")
-
 
 def _aggregate_and_report(
     all_results: Dict[str, List[dict]],
@@ -338,8 +315,8 @@ def _aggregate_and_report(
         test_metrics_list = [r["test_metrics"] for r in seed_results]
 
         agg = {}
-        for k in _METRIC_KEYS:
-            vals = [m.get(k, 0.0) for m in test_metrics_list]
+        for k in SUMMARY_METRICS:
+            vals = [m[k] for m in test_metrics_list]
             agg[k] = {"mean": float(np.mean(vals)), "std": float(np.std(vals)), "values": vals}
 
         summary[exp_name] = agg
@@ -359,8 +336,8 @@ def _aggregate_and_report(
 
 def _print_summary_table(summary: Dict[str, dict]) -> None:
     """Print a formatted mean+-std comparison table to the logger."""
-    header_metrics = ("AJI", "PQ", "SQ", "RQ", "Dice", "BF1")
-    metric_keys = ("aji", "pq", "sq", "rq", "dice", "boundary_f1")
+    header_metrics = ("AJI", "PQ", "SQ", "RQ", "Dice", "BF1", "TouchMerge")
+    metric_keys = SUMMARY_METRICS
 
     col_w = 18
     exp_w = 35
@@ -395,7 +372,7 @@ def _save_summary(
 
     # summary.csv
     csv_path = os.path.join(output_root, "summary.csv")
-    metric_keys = ("aji", "pq", "sq", "rq", "dice", "boundary_f1")
+    metric_keys = SUMMARY_METRICS
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         fieldnames = ["experiment"] + [f"{k}_mean" for k in metric_keys] + [f"{k}_std" for k in metric_keys]
         writer = csv.DictWriter(f, fieldnames=fieldnames)
