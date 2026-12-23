@@ -1,0 +1,300 @@
+{
+  "dataset": "cryonuseg",
+  "folds": [
+    {
+      "fold": 0,
+      "organs": {
+        "train": [
+          "LymphNodes",
+          "Mediastinum",
+          "Pancreas",
+          "Pleura",
+          "Thymus",
+          "ThyroidGland"
+        ],
+        "val": [
+          "AdrenalGland",
+          "Larynx"
+        ],
+        "test": [
+          "Skin",
+          "Testes"
+        ]
+      },
+      "images": {
+        "train": [
+          "Human_LymphNodes_01",
+          "Human_LymphNodes_02",
+          "Human_LymphNodes_03",
+          "Human_Mediastinum_01",
+          "Human_Mediastinum_02",
+          "Human_Mediastinum_03",
+          "Human_Pancreas_01",
+          "Human_Pancreas_02",
+          "Human_Pancreas_03",
+          "Human_Pleura_01",
+          "Human_Pleura_02",
+          "Human_Pleura_03",
+          "Human_Thymus_01",
+          "Human_Thymus_02",
+          "Human_Thymus_03",
+          "Human_ThyroidGland_01",
+          "Human_ThyroidGland_02",
+          "Human_ThyroidGland_03"
+        ],
+        "val": [
+          "Human_AdrenalGland_01",
+          "Human_AdrenalGland_02",
+          "Human_AdrenalGland_03",
+          "Human_Larynx_01",
+          "Human_Larynx_02",
+          "Human_Larynx_03"
+        ],
+        "test": [
+          "Human_Skin_01",
+          "Human_Skin_02",
+          "Human_Skin_03",
+          "Human_Testes_01",
+          "Human_Testes_02",
+          "Human_Testes_03"
+        ]
+      }
+    },
+    {
+      "fold": 1,
+      "organs": {
+        "train": [
+          "Pancreas",
+          "Pleura",
+          "Skin",
+          "Testes",
+          "Thymus",
+          "ThyroidGland"
+        ],
+        "val": [
+          "LymphNodes",
+          "Mediastinum"
+        ],
+        "test": [
+          "AdrenalGland",
+          "Larynx"
+        ]
+      },
+      "images": {
+        "train": [
+          "Human_Pancreas_01",
+          "Human_Pancreas_02",
+          "Human_Pancreas_03",
+          "Human_Pleura_01",
+          "Human_Pleura_02",
+          "Human_Pleura_03",
+          "Human_Skin_01",
+          "Human_Skin_02",
+          "Human_Skin_03",
+          "Human_Testes_01",
+          "Human_Testes_02",
+          "Human_Testes_03",
+          "Human_Thymus_01",
+          "Human_Thymus_02",
+          "Human_Thymus_03",
+          "Human_ThyroidGland_01",
+          "Human_ThyroidGland_02",
+          "Human_ThyroidGland_03"
+        ],
+        "val": [
+          "Human_LymphNodes_01",
+          "Human_LymphNodes_02",
+          "Human_LymphNodes_03",
+          "Human_Mediastinum_01",
+          "Human_Mediastinum_02",
+          "Human_Mediastinum_03"
+        ],
+        "test": [
+          "Human_AdrenalGland_01",
+          "Human_AdrenalGland_02",
+          "Human_AdrenalGland_03",
+          "Human_Larynx_01",
+          "Human_Larynx_02",
+          "Human_Larynx_03"
+        ]
+      }
+    },
+    {
+      "fold": 2,
+      "organs": {
+        "train": [
+          "AdrenalGland",
+          "Larynx",
+          "Skin",
+          "Testes",
+          "Thymus",
+          "ThyroidGland"
+        ],
+        "val": [
+          "Pancreas",
+          "Pleura"
+        ],
+        "test": [
+          "LymphNodes",
+          "Mediastinum"
+        ]
+      },
+      "images": {
+        "train": [
+          "Human_AdrenalGland_01",
+          "Human_AdrenalGland_02",
+          "Human_AdrenalGland_03",
+          "Human_Larynx_01",
+          "Human_Larynx_02",
+          "Human_Larynx_03",
+          "Human_Skin_01",
+          "Human_Skin_02",
+          "Human_Skin_03",
+          "Human_Testes_01",
+          "Human_Testes_02",
+          "Human_Testes_03",
+          "Human_Thymus_01",
+          "Human_Thymus_02",
+          "Human_Thymus_03",
+          "Human_ThyroidGland_01",
+          "Human_ThyroidGland_02",
+          "Human_ThyroidGland_03"
+        ],
+        "val": [
+          "Human_Pancreas_01",
+          "Human_Pancreas_02",
+          "Human_Pancreas_03",
+          "Human_Pleura_01",
+          "Human_Pleura_02",
+          "Human_Pleura_03"
+        ],
+        "test": [
+          "Human_LymphNodes_01",
+          "Human_LymphNodes_02",
+          "Human_LymphNodes_03",
+          "Human_Mediastinum_01",
+          "Human_Mediastinum_02",
+          "Human_Mediastinum_03"
+        ]
+      }
+    },
+    {
+      "fold": 3,
+      "organs": {
+        "train": [
+          "AdrenalGland",
+          "Larynx",
+          "LymphNodes",
+          "Mediastinum",
+          "Skin",
+          "Testes"
+        ],
+        "val": [
+          "Thymus",
+          "ThyroidGland"
+        ],
+        "test": [
+          "Pancreas",
+          "Pleura"
+        ]
+      },
+      "images": {
+        "train": [
+          "Human_AdrenalGland_01",
+          "Human_AdrenalGland_02",
+          "Human_AdrenalGland_03",
+          "Human_Larynx_01",
+          "Human_Larynx_02",
+          "Human_Larynx_03",
+          "Human_LymphNodes_01",
+          "Human_LymphNodes_02",
+          "Human_LymphNodes_03",
+          "Human_Mediastinum_01",
+          "Human_Mediastinum_02",
+          "Human_Mediastinum_03",
+          "Human_Skin_01",
+          "Human_Skin_02",
+          "Human_Skin_03",
+          "Human_Testes_01",
+          "Human_Testes_02",
+          "Human_Testes_03"
+        ],
+        "val": [
+          "Human_Thymus_01",
+          "Human_Thymus_02",
+          "Human_Thymus_03",
+          "Human_ThyroidGland_01",
+          "Human_ThyroidGland_02",
+          "Human_ThyroidGland_03"
+        ],
+        "test": [
+          "Human_Pancreas_01",
+          "Human_Pancreas_02",
+          "Human_Pancreas_03",
+          "Human_Pleura_01",
+          "Human_Pleura_02",
+          "Human_Pleura_03"
+        ]
+      }
+    },
+    {
+      "fold": 4,
+      "organs": {
+        "train": [
+          "AdrenalGland",
+          "Larynx",
+          "LymphNodes",
+          "Mediastinum",
+          "Pancreas",
+          "Pleura"
+        ],
+        "val": [
+          "Skin",
+          "Testes"
+        ],
+        "test": [
+          "Thymus",
+          "ThyroidGland"
+        ]
+      },
+      "images": {
+        "train": [
+          "Human_AdrenalGland_01",
+          "Human_AdrenalGland_02",
+          "Human_AdrenalGland_03",
+          "Human_Larynx_01",
+          "Human_Larynx_02",
+          "Human_Larynx_03",
+          "Human_LymphNodes_01",
+          "Human_LymphNodes_02",
+          "Human_LymphNodes_03",
+          "Human_Mediastinum_01",
+          "Human_Mediastinum_02",
+          "Human_Mediastinum_03",
+          "Human_Pancreas_01",
+          "Human_Pancreas_02",
+          "Human_Pancreas_03",
+          "Human_Pleura_01",
+          "Human_Pleura_02",
+          "Human_Pleura_03"
+        ],
+        "val": [
+          "Human_Skin_01",
+          "Human_Skin_02",
+          "Human_Skin_03",
+          "Human_Testes_01",
+          "Human_Testes_02",
+          "Human_Testes_03"
+        ],
+        "test": [
+          "Human_Thymus_01",
+          "Human_Thymus_02",
+          "Human_Thymus_03",
+          "Human_ThyroidGland_01",
+          "Human_ThyroidGland_02",
+          "Human_ThyroidGland_03"
+        ]
+      }
+    }
+  ]
+}
