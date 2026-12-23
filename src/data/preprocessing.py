@@ -15,7 +15,10 @@ __all__ = [
     "normalize_to_unit_range",
     "extract_patches",
     "apply_stain_normalization",
+    "STAIN_METHODS",
 ]
+
+STAIN_METHODS = ("none", "histogram", "macenko")
 
 
 def extract_nucleus_channel(rgb_image: np.ndarray) -> np.ndarray:
@@ -120,52 +123,62 @@ def extract_patches(
 def apply_stain_normalization(
     rgb_image: np.ndarray,
     reference: np.ndarray,
-    method: str = "macenko",
+    method: str = "histogram",
 ) -> np.ndarray:
     """Normalize stain appearance of an H&E image toward a reference image.
 
-    Reduces inter-slide staining variability by mapping the stain vectors
-    of the source image toward those of the reference. Uses a simplified
-    optical density based approach compatible with standard numpy/scipy.
-
-    When the staintools library is available, it is used for Macenko or
-    Vahadane normalization. Otherwise, falls back to a histogram-matching
-    approximation per channel.
+    Methods:
+        "none":      return a copy of the input.
+        "histogram": match the histogram of each RGB channel to the reference.
+        "macenko":   Macenko stain normalization. Needs the staintools library;
+                     there is no fallback to another method.
 
     Args:
         rgb_image: Source image to normalize, shape (H, W, 3), uint8 or float32.
         reference: Reference image with target stain profile, shape (H, W, 3).
-        method: Normalization method. Accepts "macenko" or "vahadane".
-                Both fall back to histogram matching if staintools is absent.
+        method: One of STAIN_METHODS.
 
     Returns:
         Normalized image with same dtype and shape as rgb_image.
+
+    Raises:
+        ValueError: If method is unknown.
+        ImportError: If method is "macenko" and staintools is not installed.
     """
-    src = rgb_image
-    ref = reference
+    if method not in STAIN_METHODS:
+        raise ValueError(
+            f"Unknown stain normalization method '{method}'. Supported: {STAIN_METHODS}"
+        )
+    if method == "none":
+        return rgb_image.copy()
 
-    if src.dtype != np.uint8:
-        src_u8 = (np.clip(src, 0, 1) * 255).astype(np.uint8)
-    else:
-        src_u8 = src.copy()
+    src_u8 = _to_uint8(rgb_image)
+    ref_u8 = _to_uint8(reference)
 
-    if ref.dtype != np.uint8:
-        ref_u8 = (np.clip(ref, 0, 1) * 255).astype(np.uint8)
-    else:
-        ref_u8 = ref.copy()
-
-    try:
-        import staintools
-
-        normalizer = staintools.StainNormalizer(method=method)
+    if method == "macenko":
+        try:
+            import staintools
+        except ImportError as exc:
+            raise ImportError(
+                "Stain normalization 'macenko' requires the staintools library. "
+                "Install it or set preprocessing.stain_norm_method to 'histogram'."
+            ) from exc
+        normalizer = staintools.StainNormalizer(method="macenko")
         normalizer.fit(ref_u8)
         result_u8 = normalizer.transform(src_u8)
-    except ImportError:
+    else:
         result_u8 = _histogram_match_rgb(src_u8, ref_u8)
 
     if rgb_image.dtype != np.uint8:
         return (result_u8 / 255.0).astype(np.float32)
     return result_u8
+
+
+def _to_uint8(image: np.ndarray) -> np.ndarray:
+    """Return a uint8 copy of an image given as uint8 or as float in [0, 1]."""
+    if image.dtype == np.uint8:
+        return image.copy()
+    return (np.clip(image, 0, 1) * 255).astype(np.uint8)
 
 
 def _histogram_match_rgb(source: np.ndarray, reference: np.ndarray) -> np.ndarray:

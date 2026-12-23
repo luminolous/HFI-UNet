@@ -4,7 +4,7 @@ All functions operate on numpy arrays and have no deep-learning dependencies.
 """
 
 import numpy as np
-from scipy.ndimage import binary_erosion, distance_transform_edt
+from scipy.ndimage import binary_erosion, distance_transform_edt, find_objects
 
 __all__ = [
     "mask_to_sdf",
@@ -89,12 +89,15 @@ def instance_mask_to_sdf(
     Magnitude equals distance to the nearest nucleus boundary, so touching
     nuclei retain a zero-crossing at their shared boundary.
 
-    Algorithm (minimum aggregation, not sum):
-        combined = +inf
-        for each instance i:
-            sdf_i = dist_outside_i - dist_inside_i   (negative inside, positive outside)
-            combined = min(combined, sdf_i)
-        normalize combined to [-1, 1]
+    Definition (minimum aggregation, not sum):
+        sdf_i = dist_outside_i - dist_inside_i   (negative inside, positive outside)
+        combined = min over all instances i of sdf_i, normalized to [-1, 1]
+
+    Computed without one full-image transform per instance: on background the
+    minimum is the distance to the nearest foreground pixel, and inside a
+    nucleus it is minus the inside distance of that nucleus. The latter only
+    needs the bounding box plus one pixel, which always contains the nearest
+    pixel outside the nucleus.
 
     This guarantees:
         - Interior pixels receive the negative SDF of their own instance.
@@ -126,17 +129,16 @@ def instance_mask_to_sdf(
         outside = distance_transform_edt(np.ones_like(instance_mask))
         return _normalize_sdf(outside.astype(np.float64), max_distance=max_distance)
 
-    # Initialize to +inf so every per-instance SDF (which is finite) overwrites it.
-    # Background pixels end up with the minimum positive distance to any nucleus.
-    # Foreground pixels end up with the negative SDF of their own instance.
-    combined = np.full(instance_mask.shape, np.inf, dtype=np.float64)
+    # Background: distance to the nearest nucleus. Foreground is filled below.
+    combined = distance_transform_edt(instance_mask == 0)
 
-    for iid in instance_ids:
-        binary = (instance_mask == iid).astype(np.float32)
-        dist_in = distance_transform_edt(binary)       # positive inside, 0 outside
-        dist_out = distance_transform_edt(1.0 - binary)  # 0 inside, positive outside
-        sdf_i = dist_out - dist_in                     # negative inside, positive outside
-        combined = np.minimum(combined, sdf_i)
+    # Consecutive labels, so find_objects returns one bounding box per instance.
+    consecutive = np.searchsorted(instance_ids, instance_mask) + 1
+    consecutive[instance_mask == 0] = 0
+    for index, box in enumerate(find_objects(consecutive), start=1):
+        padded = tuple(slice(max(0, s.start - 1), s.stop + 1) for s in box)
+        inside = consecutive[padded] == index
+        combined[padded][inside] = -distance_transform_edt(inside)[inside]
 
     return _normalize_sdf(combined, max_distance=max_distance)
 

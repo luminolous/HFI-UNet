@@ -9,6 +9,28 @@ data:
   raw_dir: "data/raw/cryonuseg"
   processed_dir: "data/processed"
   splits_dir: "data/splits"
+  # Whole-image arrays for the revision, written by src/data/preprocess.py to
+  # <processed_v2_dir>/<dataset>/{rgb,instances,sdf,boundary}/<image>.npy.
+  processed_v2_dir: "data/processed_v2"
+  datasets:
+    cryonuseg:
+      image_dir: "data/raw/cryonuseg/tissue images"
+      # The only accepted label source. "label masks" stores the sum of two
+      # labels where nuclei overlap, which creates phantom nuclei.
+      label_dir: "data/raw/cryonuseg/label masks modify"
+      roi_dir: "data/raw/cryonuseg/Imagj_zips"
+      stain_reference: "Human_AdrenalGland_01"
+      # Largest accepted difference between instance count and ROI count.
+      max_roi_count_difference: 2
+      folds_file: "configs/folds/cryonuseg.json"
+      # Test organs of fold i. The validation pair of fold i is the test pair
+      # of fold i+1. Regenerate folds_file with: python -m src.data.folds
+      fold_test_organs:
+        - ["Skin", "Testes"]
+        - ["AdrenalGland", "Larynx"]
+        - ["LymphNodes", "Mediastinum"]
+        - ["Pancreas", "Pleura"]
+        - ["Thymus", "ThyroidGland"]
   # 512x512 image with patch_size=256, stride=128 -> 3x3 grid = 9 patches per image.
   patch_size: 256
   patch_stride: 128
@@ -32,7 +54,8 @@ data:
   synthetic_count: 8
 
 preprocessing:
-  stain_norm_method: "macenko"
+  # "none", "histogram" or "macenko" (needs staintools, no fallback).
+  stain_norm_method: "histogram"
   gaussian_sigma: 1.0
   blue_weight: 0.7
   green_weight: 0.1
