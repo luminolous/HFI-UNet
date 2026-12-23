@@ -33,9 +33,6 @@ def _smoke_test_config() -> dict:
         "features": {
             "hessian_derivative_method": "gaussian",
         },
-        "augmentation": {
-            "recompute_channels_on_the_fly": False,  # no rgb dir in smoke mode
-        },
         "training": {
             "max_epochs": 2,
             "early_stopping_patience": 10,

@@ -302,8 +302,7 @@ def test_dataset_synthetic_mode_shapes():
 def test_dataset_real_mode_raises_without_data():
     """CryoNuSegDataset raises FileNotFoundError when data is absent."""
     from src.data.dataset import CryoNuSegDataset
+    from src.utils.config_loader import get_config
 
     with pytest.raises(FileNotFoundError):
-        CryoNuSegDataset(
-            root="/nonexistent/path", split="train", config={}, synthetic_mode=False
-        )
+        CryoNuSegDataset(root="/nonexistent/path", split="train", config=get_config())

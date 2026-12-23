@@ -5,7 +5,7 @@ build_six_channels() call. Individual channel builders are also exposed
 for EDA, debugging, and paper figure generation.
 
 Channel layout:
-    Ch1 - Original H&E (normalized inverted blue-weighted grayscale)
+    Ch1 - Original H&E (inverted blue-weighted grayscale, fixed scale)
     Ch2 - Local Maxima Map (nucleus centroid candidates)
     Ch3 - Saddle Point Map (touching boundary candidates - most novel)
     Ch4 - Hessian Determinant (topological character per pixel)
@@ -16,9 +16,9 @@ Channel layout:
 import numpy as np
 
 from src.data.preprocessing import (
+    DEFAULT_GRAY_WEIGHTS,
     apply_gaussian_smoothing,
     extract_nucleus_channel,
-    normalize_to_unit_range,
 )
 from src.features.eigenvalues import compute_eigenvalues
 from src.features.hessian import compute_hessian_components
@@ -104,24 +104,25 @@ __all__ = [
 ]
 
 
-def build_channel_1(image: np.ndarray) -> np.ndarray:
-    """Build Ch1: normalized inverted blue-weighted grayscale from H&E image.
+def build_channel_1(
+    image: np.ndarray, weights: tuple = DEFAULT_GRAY_WEIGHTS
+) -> np.ndarray:
+    """Build Ch1: inverted blue-weighted grayscale from H&E image.
 
-    If image is already 2D (grayscale), normalizes it directly.
-    If image is 3-channel (H, W, 3), extracts the nucleus channel first.
+    The scale is fixed: a pixel value never depends on the rest of the image,
+    so a crop gives the same values as the whole image.
 
     Args:
-        image: Input array, either (H, W, 3) RGB or (H, W) grayscale,
-               float32 in [0, 1] or uint8 in [0, 255].
+        image: Either (H, W, 3) RGB, float32 in [0, 1] or uint8 in [0, 255],
+               or (H, W) grayscale in [0, 1], which is returned as float32.
+        weights: Grayscale weights of (red, green, blue).
 
     Returns:
         Float32 array with shape (H, W) and values in [0, 1].
     """
     if image.ndim == 3:
-        ch1 = extract_nucleus_channel(image)
-    else:
-        ch1 = image.astype(np.float32)
-    return normalize_to_unit_range(ch1)
+        return extract_nucleus_channel(image, weights)
+    return image.astype(np.float32)
 
 
 def build_channel_2(
@@ -288,7 +289,8 @@ def build_six_channels(
 
     Args:
         image: Input image, shape (H, W, 3) RGB or (H, W) grayscale.
-               Float32 in [0, 1] or uint8 in [0, 255].
+               RGB is float32 in [0, 1] or uint8 in [0, 255]; grayscale
+               is in [0, 1].
         config: Optional configuration dict. Reads from the "features"
                 and "preprocessing" sections. Uses defaults if None.
         channels: Optional list of channel indices (0..5) to build, in the
@@ -323,13 +325,13 @@ def build_six_channels(
     gate_on = feat_cfg.get("magnitude_gate", False)
     gate_eps = feat_cfg.get("gate_eps", 0.01)
 
-    # Step 1: nucleus channel extraction
-    if image.ndim == 3:
-        nucleus_ch = extract_nucleus_channel(image)
-    else:
-        nucleus_ch = image.astype(np.float32)
+    gray_weights = tuple(
+        pre_cfg.get(f"{color}_weight", default)
+        for color, default in zip(("red", "green", "blue"), DEFAULT_GRAY_WEIGHTS)
+    )
 
-    ch1 = normalize_to_unit_range(nucleus_ch)
+    # Step 1: nucleus channel extraction (this is Ch1)
+    ch1 = build_channel_1(image, gray_weights)
 
     # Only ch0 (grayscale) requested -> skip the entire Hessian stage.
     need_hessian = any(c >= 1 for c in wanted)
@@ -339,7 +341,7 @@ def build_six_channels(
     if need_hessian:
         # Steps 2-4: multi-scale Hessian + per-pixel scale-selected eigenvalues.
         lambda_1, lambda_2 = _multiscale_eigenvalues(
-            nucleus_ch, scales, hessian_method, gamma
+            ch1, scales, hessian_method, gamma
         )
         if need_smoothed:
             smoothed = apply_gaussian_smoothing(ch1, sigma=base_sigma)

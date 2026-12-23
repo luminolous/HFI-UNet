@@ -13,7 +13,8 @@ scikit-image>=0.21,<1.0
 opencv-python>=4.8,<5.0
 
 # Augmentation
-albumentations>=1.3,<2.0
+# Pinned: noise parameters and random seeding differ between releases.
+albumentations==1.4.24
 
 # Visualization
 matplotlib>=3.7,<4.0

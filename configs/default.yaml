@@ -3,12 +3,11 @@
 # under their "base:" section; per-experiment overrides go in "experiments[].overrides:".
 
 data:
-  # CryoNuSeg v4 (Kaggle) layout:
-  #   data/raw/cryonuseg/tissue images/  -> 30 H&E images (.tif, 512x512)
-  #   data/raw/cryonuseg/label masks/    -> 30 instance masks (.tif, uint16)
+  # Raw data root, used by the exploration notebooks only.
   raw_dir: "data/raw/cryonuseg"
-  processed_dir: "data/processed"
-  splits_dir: "data/splits"
+  # Dataset (key under "datasets") and fold used for train, val and test.
+  dataset: "cryonuseg"
+  fold: 0
   # Whole-image arrays for the revision, written by src/data/preprocess.py to
   # <processed_v2_dir>/<dataset>/{rgb,instances,sdf,boundary}/<image>.npy.
   processed_v2_dir: "data/processed_v2"
@@ -31,23 +30,10 @@ data:
         - ["LymphNodes", "Mediastinum"]
         - ["Pancreas", "Pleura"]
         - ["Thymus", "ThyroidGland"]
-  # 512x512 image with patch_size=256, stride=128 -> 3x3 grid = 9 patches per image.
+  # Training patches. 512x512 with stride 128 gives 3x3 = 9 patches per image.
+  # Validation and test always use whole images.
   patch_size: 256
   patch_stride: 128
-  # Test patches use a non-overlapping stride (= patch_size) so overlapping
-  # patches do not inflate the test-set sample count / leak statistics.
-  # Train/val keep patch_stride (overlap) for more training samples.
-  test_patch_stride: 256
-  # Default cross-organ split (see notebooks/02_preprocess_dataset.ipynb to edit):
-  #   train (7 organs): AdrenalGland, Larynx, LymphNodes, Mediastinum,
-  #                     Pancreas, Pleura, Thymus
-  #   val   (1 organ):  ThyroidGland
-  #   test  (2 organs): Skin, Testes
-  # Informational only (code uses len(dataset), not these). With stride 128:
-  # 512x512 -> 3x3 = 9 patches/image. Test uses stride 256 -> 2x2 = 4 patches/image.
-  num_train: 189         # 7 organs x 3 images x 9 patches
-  num_val: 27            # 1 organ x 3 images x 9 patches
-  num_test: 24           # 2 organs x 3 images x 4 patches (non-overlap stride)
   data_fraction: 1.0     # fraction of train patches to use (train-subset knob)
   synthetic_mode: false  # set true for smoke test (no real data needed)
   synthetic_size: 64
@@ -56,7 +42,7 @@ data:
 preprocessing:
   # "none", "histogram" or "macenko" (needs staintools, no fallback).
   stain_norm_method: "histogram"
-  gaussian_sigma: 1.0
+  # Weights of the grayscale image behind the Hessian channels. Must sum to 1.
   blue_weight: 0.7
   green_weight: 0.1
   red_weight: 0.2
@@ -66,13 +52,10 @@ preprocessing:
   sdf_max_distance: 20
 
 features:
-  hessian_sigma: 1.0
   # Multi-scale Hessian (Lindeberg auto-scale): for each scale the gamma-
   # normalized response is computed and, per pixel, the strongest scale wins --
   # so nuclei of different sizes are each captured at their matching scale.
-  # A single value = legacy single-scale (default, keeps current results).
-  # To TEST the improvement, set e.g. [1.0, 2.0, 4.0], re-run preprocessing,
-  # and compare touch_merge_rate on VAL (src.evaluation.touching_eval).
+  # A single value gives the plain single-scale Hessian with that sigma.
   hessian_scales: [1.0]
   hessian_scale_gamma: 1.0
   # "gaussian" (recommended, fused smoothing+derivative) or "sobel" (legacy)
@@ -87,14 +70,17 @@ features:
   # When enabled, those channels are pulled toward their neutral value by the
   # curvature energy. Opt-in; gate_eps must be tuned on VAL -- start ~0.01 and
   # raise until the background goes quiet without erasing real structure.
-  magnitude_gate: true
+  magnitude_gate: false
   gate_eps: 0.0001
+  # Gaussian noise image behind the control channels of input "rgb_noise".
+  # Rounded mean and standard deviation of Ch1 over the 30 CryoNuSeg images.
+  noise_control:
+    mean: 0.4
+    std: 0.2
 
 augmentation:
-  # Set true to apply Tier-2 photometric aug + on-the-fly Hessian recompute.
-  # Requires data/processed/rgb/ to exist (preprocessing saves normalized RGB).
-  # Set false to use pre-computed channels (faster but no Tier-2 augmentation).
-  recompute_channels_on_the_fly: true
+  # Training only, identical for every input mode. Extra channels are always
+  # computed from the photometrically augmented RGB.
   geometric:
     hflip_prob: 0.5
     vflip_prob: 0.5
@@ -103,8 +89,9 @@ augmentation:
     brightness_limit: 0.2
     contrast_limit: 0.2
     brightness_contrast_prob: 0.5
-    gaussian_noise_var_min: 0.01
-    gaussian_noise_var_max: 0.03
+    # Standard deviation on the [0, 1] scale.
+    gaussian_noise_std_min: 0.02
+    gaussian_noise_std_max: 0.05
     gaussian_noise_prob: 0.3
     hue_shift_limit: 10
     sat_shift_limit: 20
@@ -113,9 +100,10 @@ augmentation:
 model:
   # "multihead" (proposed, 3 output heads) or "base" (single binary head)
   type: "multihead"
-  # "channels" (Hessian feature subset) or "rgb" (raw 3-channel RGB)
+  # "rgb", "rgb_channels" (RGB + Hessian channels), "rgb_noise" (RGB + the same
+  # channels computed on noise) or "channels" (Hessian channels only)
   input: "channels"
-  # Which of the 6 channels to use (input="channels" only).
+  # Which of the 6 channels to use (all inputs except "rgb").
   # 0=H&E  1=LocalMaxima  2=SaddlePoints  3=HessianDet  4=SDFApprox  5=EigRatio
   channels: [0, 1, 2, 3, 4, 5]
   base_filters: 64

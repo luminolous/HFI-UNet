@@ -4,7 +4,7 @@ All functions are standalone and composable. Call them individually for EDA
 or chain them via a higher-level pipeline.
 """
 
-from typing import List, Optional
+from typing import List, Tuple
 
 import numpy as np
 from scipy.ndimage import gaussian_filter
@@ -13,40 +13,54 @@ __all__ = [
     "extract_nucleus_channel",
     "apply_gaussian_smoothing",
     "normalize_to_unit_range",
+    "patch_origins",
     "extract_patches",
     "apply_stain_normalization",
     "STAIN_METHODS",
+    "DEFAULT_GRAY_WEIGHTS",
 ]
+
+# (red, green, blue); used when no weights are given.
+DEFAULT_GRAY_WEIGHTS = (0.2, 0.1, 0.7)
 
 STAIN_METHODS = ("none", "histogram", "macenko")
 
 
-def extract_nucleus_channel(rgb_image: np.ndarray) -> np.ndarray:
+def extract_nucleus_channel(
+    rgb_image: np.ndarray,
+    weights: Tuple[float, float, float] = DEFAULT_GRAY_WEIGHTS,
+) -> np.ndarray:
     """Extract a grayscale channel that emphasizes nucleus regions.
 
     Nuclei in H&E staining absorb hematoxylin (blue-purple), so the blue
     channel carries the strongest signal. Computes a weighted grayscale
-    (0.2*R + 0.1*G + 0.7*B) then inverts so nuclei appear bright.
+    then inverts so nuclei appear bright.
 
     Args:
         rgb_image: Input image with shape (H, W, 3), dtype float32 in [0, 1]
                    or uint8 in [0, 255].
+        weights: Weights of (red, green, blue). Must sum to 1, so that the
+                 output keeps the fixed [0, 1] scale.
 
     Returns:
         Float32 array with shape (H, W) and values in [0, 1], where
         bright regions correspond to nucleus candidates.
 
     Raises:
-        ValueError: If input is not a 3-channel image.
+        ValueError: If input is not a 3-channel image or the weights do not
+            sum to 1.
     """
     if rgb_image.ndim != 3 or rgb_image.shape[2] != 3:
         raise ValueError(
             f"Expected 3-channel image, got shape {rgb_image.shape}"
         )
+    if not np.isclose(sum(weights), 1.0):
+        raise ValueError(f"Grayscale weights must sum to 1, got {tuple(weights)}")
     img = rgb_image.astype(np.float32)
     if img.max() > 1.0:
         img = img / 255.0
-    nucleus = 0.2 * img[:, :, 0] + 0.1 * img[:, :, 1] + 0.7 * img[:, :, 2]
+    red, green, blue = weights
+    nucleus = red * img[:, :, 0] + green * img[:, :, 1] + blue * img[:, :, 2]
     inverted = 1.0 - nucleus
     return inverted.astype(np.float32)
 
@@ -87,6 +101,25 @@ def normalize_to_unit_range(array: np.ndarray) -> np.ndarray:
     return (arr - vmin) / (vmax - vmin)
 
 
+def patch_origins(
+    height: int, width: int, patch_size: int, stride: int
+) -> List[Tuple[int, int]]:
+    """List the (y, x) corners of all patches that fit, in row-major order.
+
+    Raises:
+        ValueError: If the image is smaller than patch_size in either dimension.
+    """
+    if height < patch_size or width < patch_size:
+        raise ValueError(
+            f"Image ({height}x{width}) is smaller than patch_size ({patch_size})"
+        )
+    return [
+        (y, x)
+        for y in range(0, height - patch_size + 1, stride)
+        for x in range(0, width - patch_size + 1, stride)
+    ]
+
+
 def extract_patches(
     image: np.ndarray, patch_size: int, stride: int
 ) -> List[np.ndarray]:
@@ -107,17 +140,10 @@ def extract_patches(
     Raises:
         ValueError: If image is smaller than patch_size in either dimension.
     """
-    h, w = image.shape[:2]
-    if h < patch_size or w < patch_size:
-        raise ValueError(
-            f"Image ({h}x{w}) is smaller than patch_size ({patch_size})"
-        )
-    patches = []
-    for y in range(0, h - patch_size + 1, stride):
-        for x in range(0, w - patch_size + 1, stride):
-            patch = image[y : y + patch_size, x : x + patch_size]
-            patches.append(patch)
-    return patches
+    return [
+        image[y : y + patch_size, x : x + patch_size]
+        for y, x in patch_origins(*image.shape[:2], patch_size, stride)
+    ]
 
 
 def apply_stain_normalization(

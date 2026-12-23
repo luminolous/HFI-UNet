@@ -3,15 +3,14 @@
 Entry point: run_scenario(scenario_config) called from run.py.
 
 Pipeline per scenario:
-    1. Preprocessing check (idempotent)
-    2. For each experiment:
+    1. For each experiment:
        For each seed:
            - Train (with early stopping, best-checkpoint saving)
            - Save history.json
            - Evaluate on test set
            - Save test_metrics.json
-    3. Aggregate mean+-std across seeds
-    4. Print summary table, save summary.csv/json + per_seed_metrics.json
+    2. Aggregate mean+-std across seeds
+    3. Print summary table, save summary.csv/json + per_seed_metrics.json
 
 Output directory structure:
     outputs/<scenario_name>/
@@ -87,8 +86,6 @@ def run_scenario(scenario_config: dict, resume: bool = True) -> dict:
                 len(experiments), seeds, resume)
     logger.info("  Output: %s", output_root)
     logger.info("=" * 60)
-
-    _check_preprocessing(scenario_config)
 
     all_results: Dict[str, List[dict]] = {}
 
@@ -310,62 +307,6 @@ def _evaluate_on_loader(model: torch.nn.Module, loader, config: dict) -> dict:
                 n += 1
 
     return {k: v / max(1, n) for k, v in accum.items()}
-
-
-# ---------------------------------------------------------------------------
-# Preprocessing check
-# ---------------------------------------------------------------------------
-
-def _check_preprocessing(scenario_config: dict) -> None:
-    """Log preprocessing status. Does not abort -- real data optional for smoke test."""
-    base_cfg = scenario_config.get("base", {})
-    data_cfg = base_cfg.get("data", {})
-
-    if data_cfg.get("synthetic_mode", False):
-        logger.info("=== PREPROCESSING: synthetic mode, skipping ===")
-        return
-
-    processed_dir = data_cfg.get("processed_dir", "data/processed")
-    splits_dir = data_cfg.get("splits_dir", "data/splits")
-    aug_cfg = base_cfg.get("augmentation", {})
-    on_the_fly = aug_cfg.get("recompute_channels_on_the_fly", True)
-
-    logger.info("=== PREPROCESSING CHECK ===")
-    data_subdir = "rgb" if on_the_fly else "channels"
-    data_ok = os.path.isdir(os.path.join(processed_dir, data_subdir))
-    splits_ok = all(
-        os.path.isfile(os.path.join(splits_dir, f))
-        for f in ("train_ids.txt", "val_ids.txt", "test_ids.txt")
-    )
-
-    if data_ok and splits_ok:
-        train_ids_path = os.path.join(splits_dir, "train_ids.txt")
-        val_ids_path = os.path.join(splits_dir, "val_ids.txt")
-        test_ids_path = os.path.join(splits_dir, "test_ids.txt")
-        n_train = _count_ids(train_ids_path)
-        n_val = _count_ids(val_ids_path)
-        n_test = _count_ids(test_ids_path)
-        logger.info(
-            "  Data found: %s/  | train=%d  val=%d  test=%d patches",
-            processed_dir, n_train, n_val, n_test,
-        )
-    else:
-        if not data_ok:
-            logger.warning("  Processed data not found: %s/%s/", processed_dir, data_subdir)
-        if not splits_ok:
-            logger.warning("  Split files missing in %s/", splits_dir)
-        logger.warning(
-            "  Run notebooks/02_preprocess_dataset.ipynb to generate preprocessed data."
-        )
-    logger.info("=" * 30)
-
-
-def _count_ids(path: str) -> int:
-    try:
-        with open(path, encoding="utf-8") as f:
-            return sum(1 for line in f if line.strip() and not line.startswith("#"))
-    except OSError:
-        return 0
 
 
 # ---------------------------------------------------------------------------

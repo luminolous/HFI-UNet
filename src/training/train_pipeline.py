@@ -12,6 +12,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from src.data.dataset import CryoNuSegDataset
+from src.features.input_builder import count_input_channels
 from src.losses.combined_loss import CombinedLoss
 from src.models.unet_base import UNetBase
 from src.models.unet_multihead import UNetMultiHead
@@ -48,6 +49,11 @@ def build_dataloader(
 ) -> DataLoader:
     """Build a single DataLoader for the given split.
 
+    The train loader yields patches in batches of training.batch_size. The val
+    and test loaders yield whole images one at a time, since image sizes may
+    differ and a batch of whole images may not fit in GPU memory. In synthetic
+    mode all splits use training.batch_size.
+
     Args:
         config: Per-experiment config dict.
         split: "train", "val", or "test".
@@ -60,16 +66,15 @@ def build_dataloader(
     train_cfg = config.get("training", {})
     model_cfg = config.get("model", {})
     data_cfg = config.get("data", {})
-    aug_cfg = config.get("augmentation", {})
 
     input_mode: str = model_cfg.get("input", "channels")
     channels: List[int] = model_cfg.get("channels", list(range(6)))
-    batch_size: int = train_cfg.get("batch_size", 8)
     num_workers: int = train_cfg.get("num_workers", 0)
     synthetic_mode: bool = data_cfg.get("synthetic_mode", False)
     synthetic_size: int = data_cfg.get("synthetic_size", 64)
     synthetic_count: int = data_cfg.get("synthetic_count", 8)
-    on_the_fly: bool = aug_cfg.get("recompute_channels_on_the_fly", True)
+    whole_images = split != "train" and not synthetic_mode
+    batch_size: int = 1 if whole_images else train_cfg.get("batch_size", 8)
 
     fraction = data_fraction if split == "train" else 1.0
     shuffle = split == "train"
@@ -80,7 +85,6 @@ def build_dataloader(
         config=config,
         channels=channels,
         input_mode=input_mode,
-        on_the_fly=on_the_fly,
         synthetic_mode=synthetic_mode,
         synthetic_size=synthetic_size,
         synthetic_count=synthetic_count,
@@ -124,12 +128,10 @@ def build_model(config: dict) -> nn.Module:
     """Build model from config.
 
     model.type:  "multihead" (proposed) | "base" (baseline wrapper)
-    model.input: "channels" | "rgb"
-    model.channels: list of int (used when input="channels")
+    model.input: one of src.features.input_builder.INPUT_MODES
+    model.channels: list of int (unused when input="rgb")
 
-    in_channels is computed automatically:
-      "channels" -> len(model.channels)
-      "rgb"      -> 3
+    in_channels is computed from model.input and model.channels.
 
     Args:
         config: Per-experiment config dict.
@@ -142,12 +144,7 @@ def build_model(config: dict) -> nn.Module:
     input_mode: str = model_cfg.get("input", "channels")
     channels: List[int] = model_cfg.get("channels", list(range(6)))
 
-    if input_mode == "rgb":
-        in_channels = 3
-    elif input_mode == "rgb_channels":
-        in_channels = 3 + len(channels)
-    else:
-        in_channels = len(channels)
+    in_channels = count_input_channels(input_mode, channels)
 
     base_filters: int = model_cfg.get("base_filters", 64)
     num_levels: int = model_cfg.get("num_levels", 4)

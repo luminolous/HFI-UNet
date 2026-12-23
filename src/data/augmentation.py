@@ -8,14 +8,32 @@ augmentation, ALL Hessian channels must be recomputed from the modified
 raw image to maintain mathematical consistency between channels.
 """
 
-from typing import Dict
+from typing import Optional
 
 import numpy as np
 
 __all__ = [
+    "seed_transforms",
     "get_geometric_transform",
+    "apply_geometric_to_stack",
     "apply_photometric_to_raw",
 ]
+
+
+def seed_transforms(compose, seed: int) -> None:
+    """Give every transform in an albumentations Compose its own seed.
+
+    albumentations 1.4.24 ignores the global NumPy seed, and
+    Compose.set_random_seed() gives all transforms the same seed, which makes
+    their decisions identical (for example, both flips always occur together).
+
+    Args:
+        compose: Albumentations Compose, seeded in place.
+        seed: Seed from which one seed per transform is derived.
+    """
+    states = np.random.SeedSequence(seed).generate_state(len(compose.transforms))
+    for transform, state in zip(compose.transforms, states):
+        transform.set_random_seed(int(state))
 
 
 def get_geometric_transform(config: dict = None):
@@ -67,8 +85,27 @@ def get_geometric_transform(config: dict = None):
     return transform
 
 
+def apply_geometric_to_stack(
+    stack: np.ndarray, config: dict = None, seed: Optional[int] = None
+) -> np.ndarray:
+    """Apply one Tier 1 transform to all planes of an array.
+
+    Args:
+        stack: (H, W, C) float32 array holding input planes and targets.
+        config: Optional dict with augmentation.geometric section.
+        seed: Seed of the transform. None gives a non-repeatable result.
+
+    Returns:
+        Transformed array. Flips and 90-degree rotations copy pixel values exactly.
+    """
+    transform = get_geometric_transform(config)
+    if seed is not None:
+        seed_transforms(transform, seed)
+    return transform(image=stack)["image"]
+
+
 def apply_photometric_to_raw(
-    raw_image: np.ndarray, config: dict = None
+    raw_image: np.ndarray, config: dict = None, seed: Optional[int] = None
 ) -> np.ndarray:
     """Apply Tier 2 photometric augmentation to a raw H&E image.
 
@@ -83,6 +120,7 @@ def apply_photometric_to_raw(
         raw_image: Input RGB image with shape (H, W, 3), float32 in [0, 1]
                    or uint8 in [0, 255].
         config: Optional dict with augmentation.photometric section.
+        seed: Seed of the augmentation. None gives a non-repeatable result.
 
     Returns:
         Augmented float32 image with same shape, values in [0, 1].
@@ -92,8 +130,8 @@ def apply_photometric_to_raw(
         bc_limit = ph.get("brightness_limit", 0.2)
         contrast_limit = ph.get("contrast_limit", 0.2)
         bc_prob = ph.get("brightness_contrast_prob", 0.5)
-        noise_var_min = ph.get("gaussian_noise_var_min", 0.01)
-        noise_var_max = ph.get("gaussian_noise_var_max", 0.03)
+        noise_std_min = ph.get("gaussian_noise_std_min", 0.02)
+        noise_std_max = ph.get("gaussian_noise_std_max", 0.05)
         noise_prob = ph.get("gaussian_noise_prob", 0.3)
         hue_limit = ph.get("hue_shift_limit", 10)
         sat_limit = ph.get("sat_shift_limit", 20)
@@ -101,7 +139,7 @@ def apply_photometric_to_raw(
     else:
         bc_limit = contrast_limit = 0.2
         bc_prob = 0.5
-        noise_var_min, noise_var_max = 0.01, 0.03
+        noise_std_min, noise_std_max = 0.02, 0.05
         noise_prob = 0.3
         hue_limit, sat_limit = 10, 20
         hue_prob = 0.4
@@ -112,7 +150,9 @@ def apply_photometric_to_raw(
     if img.max() > 1.0:
         img = img / 255.0
 
-    img_u8 = (np.clip(img, 0.0, 1.0) * 255).astype(np.uint8)
+    # Stay in float32: on uint8 images albumentations truncates the noise to
+    # whole levels, which lowers its standard deviation.
+    img = np.clip(img, 0.0, 1.0)
 
     transform = A.Compose(
         [
@@ -122,7 +162,9 @@ def apply_photometric_to_raw(
                 p=bc_prob,
             ),
             A.GaussNoise(
-                var_limit=(noise_var_min * 255 ** 2, noise_var_max * 255 ** 2),
+                # Fraction of the value range. Do not use var_limit: 1.4.24
+                # replaces any value above 1 by a fixed std of 0.20 to 0.44.
+                std_range=(noise_std_min, noise_std_max),
                 p=noise_prob,
             ),
             A.HueSaturationValue(
@@ -133,5 +175,7 @@ def apply_photometric_to_raw(
             ),
         ]
     )
-    augmented = transform(image=img_u8)["image"]
-    return (augmented.astype(np.float32) / 255.0)
+    if seed is not None:
+        seed_transforms(transform, seed)
+    augmented = transform(image=img)["image"]
+    return np.clip(augmented, 0.0, 1.0).astype(np.float32)

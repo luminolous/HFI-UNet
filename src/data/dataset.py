@@ -1,70 +1,63 @@
-"""CryoNuSeg dataset class for nucleus instance segmentation."""
+"""Nucleus segmentation dataset reading whole images from data/processed_v2."""
 
-import os
+from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+from src.data.augmentation import apply_geometric_to_stack, apply_photometric_to_raw
+from src.data.folds import load_fold_images
+from src.data.preprocessing import patch_origins
+from src.features.input_builder import build_input, count_input_channels, stable_name_seed
+
 __all__ = ["CryoNuSegDataset"]
 
 _ALL_CHANNELS = list(range(6))
+_SPLITS = ("train", "val", "test")
+_ARRAYS = ("rgb", "instances", "sdf", "boundary")
 
 
 class CryoNuSegDataset(Dataset):
-    """PyTorch Dataset for CryoNuSeg H&E nucleus segmentation.
+    """Dataset over one split of one fold.
 
-    Supports two storage layouts on disk:
+    "train" returns augmented patches (data.patch_size, data.patch_stride).
+    "val" and "test" return whole images without augmentation.
 
-      on_the_fly=True (default, recommended):
-          Preprocessing saves normalized RGB patches to data/processed/rgb/.
-          __getitem__ applies Tier-2 photometric augmentation to the raw RGB,
-          then computes 6-channel Hessian features on-the-fly, then applies
-          Tier-1 geometric augmentation to all channels + GT simultaneously.
-          Only active for the "train" split; val/test get deterministic channels.
+    Every input mode follows the same path:
+        1. load RGB (and crop, in training),
+        2. photometric augmentation of the RGB (training only),
+        3. extra channels computed from the augmented RGB,
+        4. geometric augmentation of input and targets together (training only).
 
-      on_the_fly=False:
-          Preprocessing saves pre-computed 6-channel tensors to
-          data/processed/channels/. __getitem__ loads them and applies only
-          Tier-1 geometric augmentation. No Tier-2 augmentation.
-
-    input_mode controls what the image tensor contains:
-      "channels" (default): C = len(channels) Hessian channels selected by index.
-      "rgb":                 C = 3 raw normalized RGB channels (no Hessian).
-
-    Splits:
-      "train": training images (24 images from 7 organs after val carve-out).
-      "val":   validation images (3 images from 1 held-out training organ).
-      "test":  test images (6 images from 2 unseen organs; held-out for final eval).
+    Training randomness comes from one torch random number per sample, so it
+    follows set_seed() and differs between DataLoader workers. Each step gets
+    its own seed derived from that number: input modes never shift each other's
+    random state.
 
     Returns per-sample dicts with keys:
         "image":          (C, H, W) float32 tensor.
-        "semantic_mask":  (1, H, W) float32 tensor - binary nucleus mask.
-        "sdf":            (1, H, W) float32 tensor - signed distance function.
-        "boundary":       (1, H, W) float32 tensor - boundary map.
-        "instance_mask":  (H, W) int64 tensor - per-instance integer labels.
+        "semantic_mask":  (1, H, W) float32 tensor, binary nucleus mask.
+        "sdf":            (1, H, W) float32 tensor, signed distance function.
+        "boundary":       (1, H, W) float32 tensor, boundary map.
+        "instance_mask":  (H, W) int64 tensor, integer label per nucleus.
+        "image_name":     str, name of the source image.
 
     Args:
-        root: Repository root directory containing data/.
+        root: Repository root; the paths in the config are relative to it.
         split: "train", "val", or "test".
-        config: Configuration dictionary from get_config().
-        channels: Channel indices to return (input_mode="channels" only).
-                  Defaults to all 6: [0,1,2,3,4,5].
-        input_mode: "channels" (Hessian features) or "rgb" (raw RGB).
-        on_the_fly: Whether to compute Hessian channels on-the-fly (train split only).
+        config: Full config. Reads data, preprocessing, features, augmentation.
+            data.dataset and data.fold select the images.
+        channels: Channel indices for all modes but "rgb". Default: all six.
+        input_mode: One of src.features.input_builder.INPUT_MODES.
         transform: Optional callable applied to the sample dict.
-        synthetic_mode: If True, generates random data (for testing/smoke test).
+        synthetic_mode: If True, generates random data (smoke test).
         synthetic_size: Spatial size of synthetic patches.
-        synthetic_count: Number of synthetic samples to generate.
-        data_fraction: Fraction of training samples to use (train split only).
+        synthetic_count: Number of synthetic samples.
+        data_fraction: Fraction of training patches to use (train split only).
+        subset_seed: Seed for choosing that fraction.
     """
-
-    SPLIT_FILES = {
-        "train": "train_ids.txt",
-        "val": "val_ids.txt",
-        "test": "test_ids.txt",
-    }
 
     def __init__(
         self,
@@ -73,7 +66,6 @@ class CryoNuSegDataset(Dataset):
         config: dict,
         channels: Optional[List[int]] = None,
         input_mode: str = "channels",
-        on_the_fly: bool = True,
         transform: Optional[Callable] = None,
         synthetic_mode: bool = False,
         synthetic_size: int = 64,
@@ -82,80 +74,77 @@ class CryoNuSegDataset(Dataset):
         subset_seed: Optional[int] = None,
     ) -> None:
         super().__init__()
-        if split not in self.SPLIT_FILES:
-            raise ValueError(f"split must be one of {list(self.SPLIT_FILES)}, got '{split}'")
+        if split not in _SPLITS:
+            raise ValueError(f"split must be one of {_SPLITS}, got '{split}'")
 
-        self.root = root
         self.split = split
         self.config = config
         self.channels = channels if channels is not None else _ALL_CHANNELS
         self.input_mode = input_mode
-        self.on_the_fly = on_the_fly
+        self.n_input_channels = count_input_channels(input_mode, self.channels)
         self.transform = transform
         self.synthetic_mode = synthetic_mode
         self.synthetic_size = synthetic_size
         self.synthetic_count = synthetic_count
-        self.data_fraction = max(0.0, min(1.0, data_fraction))
-        self.subset_seed = subset_seed
 
-        if not synthetic_mode:
-            self._validate_data_dir()
-            all_ids = self._load_split_ids()
-            if split == "train" and self.data_fraction < 1.0:
-                n = max(1, int(len(all_ids) * self.data_fraction))
-                # Resample the subset per seed so different seeds see different
-                # training subsets (otherwise across-seed variance is biased low).
-                rng = np.random.default_rng(self.subset_seed)
-                idx = np.sort(rng.choice(len(all_ids), size=n, replace=False))
-                all_ids = [all_ids[i] for i in idx]
-            self.sample_ids = all_ids
+        if synthetic_mode:
+            self.samples = list(range(synthetic_count))
+            return
+
+        data_cfg = config["data"]
+        name = data_cfg["dataset"]
+        self.array_dir = Path(root) / data_cfg["processed_v2_dir"] / name
+        folds_path = Path(root) / data_cfg["datasets"][name]["folds_file"]
+        self._require(folds_path)
+        self.image_names = load_fold_images(folds_path, data_cfg["fold"], split)
+        for image in self.image_names:
+            for array in _ARRAYS:
+                self._require(self._array_path(array, image))
+
+        # A sample is (image name, crop); crop is None for a whole image.
+        if split == "train":
+            self.samples = self._list_patches(data_cfg["patch_size"], data_cfg["patch_stride"])
+            if data_fraction < 1.0:
+                self.samples = _subsample(self.samples, data_fraction, subset_seed)
         else:
-            self.sample_ids = list(range(synthetic_count))
+            self.samples = [(image, None) for image in self.image_names]
 
-    def _validate_data_dir(self) -> None:
-        processed_dir = os.path.join(self.root, "data", "processed")
-        splits_dir = os.path.join(self.root, "data", "splits")
-        split_file = os.path.join(splits_dir, self.SPLIT_FILES[self.split])
+    def _array_path(self, array: str, image: str) -> Path:
+        return self.array_dir / array / f"{image}.npy"
 
-        if not os.path.isdir(processed_dir):
+    @staticmethod
+    def _require(path: Path) -> None:
+        if not path.is_file():
             raise FileNotFoundError(
-                f"Processed data directory not found: {processed_dir}\n"
-                "Run notebook 02_preprocess_dataset.ipynb to generate it."
-            )
-        if not os.path.isfile(split_file):
-            raise FileNotFoundError(
-                f"Split file not found: {split_file}\n"
-                "Run notebook 02_preprocess_dataset.ipynb to generate splits."
+                f"Missing file: {path}\n"
+                "Create the arrays with: python -m src.data.preprocess --dataset <name>"
             )
 
-    def _load_split_ids(self) -> list:
-        splits_dir = os.path.join(self.root, "data", "splits")
-        split_file = os.path.join(splits_dir, self.SPLIT_FILES[self.split])
-        with open(split_file, "r", encoding="utf-8") as f:
-            ids = [line.strip() for line in f if line.strip()]
-        return ids
+    def _list_patches(self, size: int, stride: int) -> list:
+        """List (image, crop) for all training patches."""
+        samples = []
+        for image in self.image_names:
+            height, width = np.load(self._array_path("instances", image), mmap_mode="r").shape
+            samples.extend(
+                (image, (slice(y, y + size), slice(x, x + size)))
+                for y, x in patch_origins(height, width, size, stride)
+            )
+        return samples
 
     def __len__(self) -> int:
-        return len(self.sample_ids)
+        return len(self.samples)
 
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
         if self.synthetic_mode:
             return self._generate_synthetic_sample()
-        return self._load_real_sample(self.sample_ids[idx])
+        return self._load_real_sample(*self.samples[idx])
 
     def _generate_synthetic_sample(self) -> Dict[str, torch.Tensor]:
         """Random synthetic sample for smoke testing."""
         rng = np.random.default_rng()
         h = w = self.synthetic_size
 
-        if self.input_mode == "rgb":
-            image = rng.random((3, h, w)).astype(np.float32)
-        elif self.input_mode == "rgb_channels":
-            image = rng.random((3 + len(self.channels), h, w)).astype(np.float32)
-        else:
-            image_full = rng.random((6, h, w)).astype(np.float32)
-            image = image_full[self.channels]
-
+        image = rng.random((self.n_input_channels, h, w)).astype(np.float32)
         semantic_mask = (rng.random((1, h, w)) > 0.5).astype(np.float32)
         sdf = rng.random((1, h, w)).astype(np.float32) * 2.0 - 1.0
         boundary = (rng.random((1, h, w)) > 0.8).astype(np.float32)
@@ -169,156 +158,50 @@ class CryoNuSegDataset(Dataset):
             "sdf": torch.from_numpy(sdf),
             "boundary": torch.from_numpy(boundary),
             "instance_mask": torch.from_numpy(instance_mask),
+            "image_name": "synthetic",
         }
 
-    def _load_real_sample(self, sample_id: str) -> Dict[str, torch.Tensor]:
-        """Load a preprocessed sample from disk.
+    def _load_real_sample(self, name: str, crop: Optional[tuple]) -> Dict[str, torch.Tensor]:
+        """Load, augment (training only) and convert one sample."""
+        region = crop if crop is not None else (slice(None), slice(None))
+        rgb, instances, sdf, boundary = (
+            np.array(np.load(self._array_path(array, name), mmap_mode="r")[region])
+            for array in _ARRAYS
+        )
 
-        For on_the_fly=True (train split): loads RGB, applies photometric
-        augmentation, computes Hessian channels, then applies geometric aug.
-        For val/test or on_the_fly=False: loads deterministic channels.
-        For input_mode="rgb": always returns raw RGB (3 channels).
-        """
-        processed_dir = os.path.join(self.root, "data", "processed")
-        sdf_dir = os.path.join(processed_dir, "sdf")
-        boundary_dir = os.path.join(processed_dir, "boundary")
-        instance_dir = os.path.join(processed_dir, "instances")
-
-        sdf = np.load(os.path.join(sdf_dir, f"{sample_id}.npy"))
-        boundary = np.load(os.path.join(boundary_dir, f"{sample_id}.npy"))
-        instance_mask = np.load(os.path.join(instance_dir, f"{sample_id}.npy"))
-        semantic_mask = (instance_mask > 0).astype(np.float32)
-
-        aug_cfg = self.config.get("augmentation", {})
-        use_on_the_fly = self.on_the_fly and self.split == "train"
-
-        if self.input_mode == "rgb":
-            rgb_dir = os.path.join(processed_dir, "rgb")
-            rgb = np.load(os.path.join(rgb_dir, f"{sample_id}.npy"))
-            if rgb.ndim == 3 and rgb.shape[-1] == 3:
-                rgb = rgb.transpose(2, 0, 1)   # HWC -> CHW
-            image = rgb.astype(np.float32)
-
-        elif self.input_mode == "rgb_channels":
-            # RGB (3ch) concatenated with the selected Hessian channels -> (3+k, H, W).
-            # Tests Hessian as features ADDED on top of colour (true "injection"),
-            # not as a replacement for RGB.
-            from src.features.channel_builder import build_six_channels
-
-            rgb_dir = os.path.join(processed_dir, "rgb")
-            rgb_hwc = np.load(os.path.join(rgb_dir, f"{sample_id}.npy"))
-            if rgb_hwc.ndim == 3 and rgb_hwc.shape[0] == 3:
-                rgb_hwc = rgb_hwc.transpose(1, 2, 0)  # CHW -> HWC
-
-            if use_on_the_fly:
-                from src.data.augmentation import apply_photometric_to_raw
-
-                rgb_hwc = apply_photometric_to_raw(rgb_hwc, self.config)
-                ch_chw = build_six_channels(
-                    rgb_hwc, self.config, channels=self.channels
-                ).transpose(2, 0, 1)
-            else:
-                # val/test: deterministic precomputed channels
-                channels_dir = os.path.join(processed_dir, "channels")
-                prec = np.load(os.path.join(channels_dir, f"{sample_id}.npy"))
-                if prec.ndim == 3 and prec.shape[-1] == 6:
-                    prec = prec.transpose(2, 0, 1)  # HWC -> CHW
-                ch_chw = prec[self.channels].astype(np.float32)
-
-            rgb_chw = rgb_hwc.transpose(2, 0, 1).astype(np.float32)   # (3, H, W)
-            image = np.concatenate([rgb_chw, ch_chw.astype(np.float32)], axis=0)
-
-        elif use_on_the_fly:
-            # Tier-2: load RGB, augment photometrically, recompute Hessian channels
-            from src.data.augmentation import apply_photometric_to_raw
-            from src.features.channel_builder import build_six_channels
-
-            rgb_dir = os.path.join(processed_dir, "rgb")
-            rgb_hwc = np.load(os.path.join(rgb_dir, f"{sample_id}.npy"))
-            if rgb_hwc.ndim == 3 and rgb_hwc.shape[0] == 3:
-                rgb_hwc = rgb_hwc.transpose(1, 2, 0)  # CHW -> HWC
-
-            rgb_aug = apply_photometric_to_raw(rgb_hwc, self.config)
-            # Build ONLY the requested channels (in order) so subset variants
-            # (e.g. channels=[0]) skip the unused Hessian work each sample.
-            channels_hwc = build_six_channels(rgb_aug, self.config, channels=self.channels)
-            image = channels_hwc.transpose(2, 0, 1)   # (C, H, W), already ordered
-
-        else:
-            # Pre-computed 6-channel mode (on_the_fly=False or val/test split)
-            channels_dir = os.path.join(processed_dir, "channels")
-            img_raw = np.load(os.path.join(channels_dir, f"{sample_id}.npy"))
-            if img_raw.ndim == 3 and img_raw.shape[-1] == 6:
-                img_raw = img_raw.transpose(2, 0, 1)   # HWC -> CHW
-            image = img_raw[self.channels].astype(np.float32)
-
-        # Tier-1 geometric augmentation (train split only)
-        if self.split == "train" and aug_cfg.get("geometric"):
-            image, sdf, semantic_mask, boundary = self._apply_geometric_aug(
-                image, sdf, semantic_mask, boundary, aug_cfg
+        training = self.split == "train"
+        if training:
+            sample_seed = int(torch.randint(2**62, (1,)).item())
+            photometric_seed, noise_seed, geometric_seed = (
+                int(s) for s in np.random.SeedSequence(sample_seed).generate_state(3)
             )
+            rgb = apply_photometric_to_raw(rgb, self.config, seed=photometric_seed)
+        else:
+            noise_seed = stable_name_seed(name)
+
+        image = build_input(rgb, self.input_mode, self.channels, self.config, noise_seed)
+
+        # One stack, so input and targets cannot get different transforms.
+        # float32 represents instance labels exactly up to 2**24.
+        stack = np.dstack([image, sdf, boundary, instances]).astype(np.float32)
+        if training:
+            stack = apply_geometric_to_stack(stack, self.config, seed=geometric_seed)
+        planes = np.ascontiguousarray(stack.transpose(2, 0, 1))
+        instances = planes[-1].astype(np.int64)
 
         sample = {
-            "image": torch.from_numpy(image.astype(np.float32)),
-            "semantic_mask": torch.from_numpy(semantic_mask[None].astype(np.float32)),
-            "sdf": torch.from_numpy(sdf[None].astype(np.float32)),
-            "boundary": torch.from_numpy(boundary[None].astype(np.float32)),
-            "instance_mask": torch.from_numpy(instance_mask.astype(np.int64)),
+            "image": torch.from_numpy(planes[:-3].copy()),
+            "semantic_mask": torch.from_numpy((instances > 0)[None].astype(np.float32)),
+            "sdf": torch.from_numpy(planes[-3:-2].copy()),
+            "boundary": torch.from_numpy(planes[-2:-1].copy()),
+            "instance_mask": torch.from_numpy(instances),
+            "image_name": name,
         }
+        return self.transform(sample) if self.transform is not None else sample
 
-        if self.transform is not None:
-            sample = self.transform(sample)
 
-        return sample
-
-    def _apply_geometric_aug(
-        self,
-        image: np.ndarray,
-        sdf: np.ndarray,
-        semantic: np.ndarray,
-        boundary: np.ndarray,
-        aug_cfg: dict,
-    ):
-        """Apply Tier-1 geometric augmentation to all channels + GT simultaneously."""
-        try:
-            from src.data.augmentation import get_geometric_transform
-        except ImportError:
-            return image, sdf, semantic, boundary
-
-        transform = get_geometric_transform({"augmentation": aug_cfg})
-        h, w = image.shape[1], image.shape[2]
-        n_ch = image.shape[0]
-
-        # albumentations expects HWC, additional_targets also HWC
-        img_hwc = image[0].astype(np.float32)  # first channel as "image"
-        extra = {}
-        for i in range(1, n_ch):
-            extra[f"ch{i+1}"] = image[i].astype(np.float32)
-        extra["sdf"] = sdf.astype(np.float32)
-        extra["semantic_mask"] = semantic.astype(np.float32)
-        extra["boundary"] = boundary.astype(np.float32)
-
-        # Build transform with correct additional_targets
-        import albumentations as A
-        geo = aug_cfg.get("geometric", {})
-        add_targets = {k: "image" for k in extra}
-        t = A.Compose(
-            [
-                A.HorizontalFlip(p=geo.get("hflip_prob", 0.5)),
-                A.VerticalFlip(p=geo.get("vflip_prob", 0.5)),
-                A.RandomRotate90(p=geo.get("rotate90_prob", 0.5)),
-            ],
-            additional_targets=add_targets,
-        )
-        result = t(image=img_hwc, **extra)
-
-        image_out = np.stack(
-            [result["image"]] + [result[f"ch{i+1}"] for i in range(1, n_ch)],
-            axis=0,
-        )
-        return (
-            image_out,
-            result["sdf"],
-            result["semantic_mask"],
-            result["boundary"],
-        )
+def _subsample(samples: list, fraction: float, seed: Optional[int]) -> list:
+    """Return a random subset in the original order, resampled per seed."""
+    count = max(1, int(len(samples) * fraction))
+    chosen = np.random.default_rng(seed).choice(len(samples), size=count, replace=False)
+    return [samples[i] for i in np.sort(chosen)]
