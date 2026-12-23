@@ -27,17 +27,16 @@ data/raw/cryonuseg/overlay_save_path
 data/raw/cryonuseg/tissue images
 data/raw/cryonuseg/weighted_maps
 data/raw/cryonuseg/weighted_maps_erode
+data/raw/monuseg/
 data/processed/
+data/processed_v2/
 data/splits/*.txt
 # Outputs (generated, not tracked)
 outputs/
+baselines/**/outputs/
 
 # Scripts
 scripts/generate_notebooks.py
-
-# Test Program
-tests/
-run_smoke_tests.py
 
 # Model weights
 *.pth
@@ -75,3 +74,4 @@ CHANGELOG.md
 
 docs/research_plan.md
 research_plan.md
+CLAUDE.md
