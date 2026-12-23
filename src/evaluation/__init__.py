@@ -16,6 +16,7 @@ from src.evaluation.merge_split import (
     compute_touching_diagnostics,
     compute_touching_merge_rate,
 )
+from src.evaluation.overlap import instance_overlap_table
 from src.evaluation.panoptic_quality import compute_pq_single
 
 __all__ = [
@@ -25,6 +26,7 @@ __all__ = [
     "compute_dice_single",
     "compute_jaccard_single",
     "compute_boundary_f1_single",
+    "instance_overlap_table",
     # touching-nucleus diagnostics
     "compute_merge_split_errors",
     "compute_touching_merge_rate",
@@ -42,6 +44,8 @@ def compute_all_metrics_single(
     gt_semantic: Optional[np.ndarray] = None,
     tolerance: int = 2,
     iou_threshold: float = 0.5,
+    touching_distance: int = 2,
+    touching_match_fraction: float = 0.3,
 ) -> Dict[str, float]:
     """Compute all evaluation metrics for a single image.
 
@@ -58,10 +62,14 @@ def compute_all_metrics_single(
                      if not provided.
         tolerance: Pixel tolerance for boundary F1 score.
         iou_threshold: IoU threshold for PQ matching.
+        touching_distance: Largest distance between touching GT nuclei.
+        touching_match_fraction: Share of a GT nucleus that its dominant
+                                 prediction must cover.
 
     Returns:
         Dict with keys: "aji", "pq", "sq", "rq", "dice", "jaccard",
-        "boundary_f1".
+        "boundary_f1", "touching_pairs", "touching_merged",
+        "touching_merge_rate".
     """
     if pred_semantic is None:
         pred_semantic = (pred_instance_map > 0).astype(np.uint8)
@@ -73,6 +81,10 @@ def compute_all_metrics_single(
     dice = compute_dice_single(pred_semantic, gt_semantic)
     jaccard = compute_jaccard_single(pred_semantic, gt_semantic)
     bf = compute_boundary_f1_single(pred_semantic, gt_semantic, tolerance)
+    touching = compute_touching_merge_rate(
+        pred_instance_map, gt_instance_map,
+        dilation=touching_distance, match_thresh=touching_match_fraction,
+    )
 
     return {
         "aji": aji,
@@ -82,6 +94,7 @@ def compute_all_metrics_single(
         "dice": dice,
         "jaccard": jaccard,
         "boundary_f1": bf,
+        **touching,
     }
 
 

@@ -19,48 +19,16 @@ touching-pair merge rate : fraction of touching GT pairs whose two members are
 """
 
 import numpy as np
-from scipy.ndimage import binary_dilation
+
+from src.evaluation.overlap import instance_overlap_table
 
 __all__ = [
     "instance_overlap_table",
+    "find_touching_pairs",
     "compute_merge_split_errors",
     "compute_touching_merge_rate",
     "compute_touching_diagnostics",
 ]
-
-
-def _fg_ids(m: np.ndarray) -> np.ndarray:
-    ids = np.unique(m)
-    return ids[ids != 0]
-
-
-def instance_overlap_table(gt: np.ndarray, pred: np.ndarray):
-    """Return (gt_ids, pred_ids, inter, gt_area, pred_area).
-
-    inter[i, j] = number of pixels where gt == gt_ids[i] and pred == pred_ids[j].
-    Vectorized via bincount over foreground-overlap pixels (same technique as
-    aji.py), so no per-pair full-image boolean operations.
-    """
-    gt_ids = _fg_ids(gt)
-    pred_ids = _fg_ids(pred)
-    n_gt, n_pred = len(gt_ids), len(pred_ids)
-    if n_gt == 0 or n_pred == 0:
-        return gt_ids, pred_ids, np.zeros((n_gt, n_pred)), np.zeros(n_gt), np.zeros(n_pred)
-
-    gt_remap = np.zeros(int(gt.max()) + 1, dtype=np.int64)
-    gt_remap[gt_ids] = np.arange(1, n_gt + 1)
-    pred_remap = np.zeros(int(pred.max()) + 1, dtype=np.int64)
-    pred_remap[pred_ids] = np.arange(1, n_pred + 1)
-
-    gi = gt_remap[gt]
-    pi = pred_remap[pred]
-    gt_area = np.bincount(gi.ravel(), minlength=n_gt + 1)[1:].astype(np.float64)
-    pred_area = np.bincount(pi.ravel(), minlength=n_pred + 1)[1:].astype(np.float64)
-
-    mask = (gi > 0) & (pi > 0)
-    codes = (gi[mask] - 1) * n_pred + (pi[mask] - 1)
-    inter = np.bincount(codes, minlength=n_gt * n_pred).reshape(n_gt, n_pred).astype(np.float64)
-    return gt_ids, pred_ids, inter, gt_area, pred_area
 
 
 def compute_merge_split_errors(
@@ -103,6 +71,31 @@ def compute_merge_split_errors(
     }
 
 
+def find_touching_pairs(instance_map: np.ndarray, distance: int = 2) -> np.ndarray:
+    """List pairs of instances that lie within a few pixels of each other.
+
+    Compares the map with itself shifted by every offset up to `distance` in
+    both directions, so the cost does not depend on the number of instances.
+
+    Args:
+        instance_map: Integer array (H, W). 0 = background.
+        distance: Largest offset per axis (Chebyshev distance), in pixels.
+
+    Returns:
+        (K, 2) array of label pairs, each pair once with the smaller label first.
+    """
+    height, width = instance_map.shape
+    found = [np.empty((0, 2), dtype=instance_map.dtype)]
+    # Half of the offsets is enough: (dy, dx) and (-dy, -dx) give the same pairs.
+    for dy in range(distance + 1):
+        for dx in range(-distance if dy > 0 else 1, distance + 1):
+            here = instance_map[: height - dy, max(0, -dx) : width - max(0, dx)]
+            there = instance_map[dy:, max(0, dx) : width + min(0, dx)]
+            touching = (here != there) & (here > 0) & (there > 0)
+            found.append(np.stack([here[touching], there[touching]], axis=1))
+    return np.unique(np.sort(np.concatenate(found), axis=1), axis=0)
+
+
 def compute_touching_merge_rate(
     pred: np.ndarray,
     gt: np.ndarray,
@@ -123,39 +116,22 @@ def compute_touching_merge_rate(
         match_thresh: Minimum GT coverage for a dominant prediction to count.
 
     Returns:
-        Dict: touching_pairs, touching_merged, touching_merge_rate.
+        Dict: touching_pairs, touching_merged, touching_merge_rate. To combine
+        images, sum the two counts and divide; do not average the rate.
     """
-    gt_ids = _fg_ids(gt)
-    n_gt = len(gt_ids)
-    if n_gt < 2:
-        return {"touching_pairs": 0, "touching_merged": 0, "touching_merge_rate": 0.0}
+    table = instance_overlap_table(gt, pred)
 
-    _, pred_ids, inter, gt_area, _ = instance_overlap_table(gt, pred)
+    # Column of the dominant prediction per GT instance, -1 if there is none.
+    dominant = np.full(len(table.gt_ids), -1)
+    if len(table.gt_ids) > 0 and len(table.pred_ids) > 0:
+        best = table.inter.argmax(axis=1)
+        covered = table.inter.max(axis=1) / table.gt_area >= match_thresh
+        dominant[covered] = best[covered]
 
-    dom = {}  # gt id -> dominant pred id (0 = unmatched)
-    for i, gid in enumerate(gt_ids):
-        if len(pred_ids) == 0:
-            dom[gid] = 0
-            continue
-        j = int(np.argmax(inter[i]))
-        dom[gid] = int(pred_ids[j]) if inter[i, j] / gt_area[i] >= match_thresh else 0
-
-    masks = {gid: (gt == gid) for gid in gt_ids}
-    struct = np.ones((3, 3), dtype=bool)
-    dil = {
-        gid: binary_dilation(masks[gid], structure=struct, iterations=dilation)
-        for gid in gt_ids
-    }
-
-    pairs = 0
-    merged = 0
-    for a in range(n_gt):
-        for b in range(a + 1, n_gt):
-            ga, gb = gt_ids[a], gt_ids[b]
-            if (dil[ga] & masks[gb]).any():       # adjacent => touching pair
-                pairs += 1
-                if dom[ga] != 0 and dom[ga] == dom[gb]:
-                    merged += 1
+    rows = np.searchsorted(table.gt_ids, find_touching_pairs(gt, dilation))
+    first, second = dominant[rows[:, 0]], dominant[rows[:, 1]]
+    pairs = len(rows)
+    merged = int(((first >= 0) & (first == second)).sum())
 
     return {
         "touching_pairs": int(pairs),
