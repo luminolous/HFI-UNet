@@ -95,6 +95,13 @@ def test_stage0_differs_only_in_learning_rate():
     assert low["model"]["input"] == "rgb" and low["training"]["max_epochs"] == 150
 
 
+@pytest.mark.parametrize("name", ["stage1_pilot", "stage2_full"])
+def test_budget_from_stage0_is_the_same_for_every_variant(name):
+    for config in variants(name).values():
+        assert config["training"]["learning_rate"] == 0.001
+        assert config["training"]["max_epochs"] == 100
+
+
 def test_stage1_sigmas():
     configs = variants("stage1_pilot")
     assert configs["rgb_hess_s1"]["features"]["hessian_scales"] == [1.0]

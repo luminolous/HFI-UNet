@@ -17,8 +17,8 @@ base:
   features:
     hessian_scales: TBD  # from Stage 1, as a list with one sigma
   training:
-    learning_rate: TBD   # from Stage 0
-    max_epochs: TBD      # from Stage 0
+    learning_rate: 0.001  # from Stage 0
+    max_epochs: 100       # from Stage 0
 
 experiments:
   - name: "rgb"
