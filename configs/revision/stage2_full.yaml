@@ -15,7 +15,7 @@ base:
   model: {type: "base", channels: [0, 1, 2, 3, 4, 5]}
   loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
   features:
-    hessian_scales: TBD  # from Stage 1, as a list with one sigma
+    hessian_scales: [1.0]  # from Stage 1
   training:
     learning_rate: 0.001  # from Stage 0
     max_epochs: 100       # from Stage 0

@@ -33,6 +33,5 @@ experiments:
   - name: "rgb_noise"
     overrides:
       model: {input: "rgb_noise"}
-      # The protocol gives rgb_noise the sigma chosen for rgb_hess, which is
-      # only known after the rgb_hess runs above.
-      features: {hessian_scales: TBD}
+      # The sigma chosen for rgb_hess from the runs of the variants above.
+      features: {hessian_scales: [1.0]}

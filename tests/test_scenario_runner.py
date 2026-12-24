@@ -106,10 +106,17 @@ def test_stage1_sigmas():
     configs = variants("stage1_pilot")
     assert configs["rgb_hess_s1"]["features"]["hessian_scales"] == [1.0]
     assert configs["rgb_hess_s3"]["features"]["hessian_scales"] == [3.0]
+    assert configs["rgb_noise"]["features"]["hessian_scales"] == [1.0]
+
+
+@pytest.mark.parametrize("name", STAGES)
+def test_no_setting_is_undecided(name):
+    load_scenario_config(str(REVISION_DIR / f"{name}.yaml"))
 
 
 def test_stage2_variants():
     configs = variants("stage2_full")
+    assert all(c["features"]["hessian_scales"] == [1.0] for c in configs.values())
     inputs = {k: (c["model"]["input"], c["model"]["channels"]) for k, c in configs.items()}
     six = [0, 1, 2, 3, 4, 5]
     assert inputs.pop("rgb")[0] == "rgb"
