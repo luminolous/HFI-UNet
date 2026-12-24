@@ -1,0 +1,156 @@
+{
+  "variant": "rgb_hess_s3",
+  "fold": 1,
+  "seed": 123,
+  "eval_split": "val",
+  "config": {
+    "data": {
+      "raw_dir": "data/raw/cryonuseg",
+      "dataset": "cryonuseg",
+      "fold": 1,
+      "processed_v2_dir": "data/processed_v2",
+      "datasets": {
+        "cryonuseg": {
+          "image_dir": "data/raw/cryonuseg/tissue images",
+          "label_dir": "data/raw/cryonuseg/label masks modify",
+          "roi_dir": "data/raw/cryonuseg/Imagj_zips",
+          "stain_reference": "Human_AdrenalGland_01",
+          "max_roi_count_difference": 2,
+          "folds_file": "configs/folds/cryonuseg.json",
+          "fold_test_organs": [
+            [
+              "Skin",
+              "Testes"
+            ],
+            [
+              "AdrenalGland",
+              "Larynx"
+            ],
+            [
+              "LymphNodes",
+              "Mediastinum"
+            ],
+            [
+              "Pancreas",
+              "Pleura"
+            ],
+            [
+              "Thymus",
+              "ThyroidGland"
+            ]
+          ]
+        }
+      },
+      "patch_size": 256,
+      "patch_stride": 128,
+      "data_fraction": 1.0,
+      "synthetic_mode": false,
+      "synthetic_size": 64,
+      "synthetic_count": 8
+    },
+    "preprocessing": {
+      "stain_norm_method": "histogram",
+      "blue_weight": 0.7,
+      "green_weight": 0.1,
+      "red_weight": 0.2,
+      "sdf_max_distance": 20
+    },
+    "features": {
+      "hessian_scales": [
+        3.0
+      ],
+      "hessian_scale_gamma": 1.0,
+      "hessian_derivative_method": "gaussian",
+      "local_maxima_neighborhood": 3,
+      "eigenvalue_threshold": 0.0,
+      "sdf_approx_scale": 1.0,
+      "eigenvalue_ratio_epsilon": 1e-06,
+      "saddle_soft": true,
+      "magnitude_gate": false,
+      "gate_eps": 0.0001,
+      "noise_control": {
+        "mean": 0.4,
+        "std": 0.2
+      }
+    },
+    "augmentation": {
+      "geometric": {
+        "hflip_prob": 0.5,
+        "vflip_prob": 0.5,
+        "rotate90_prob": 0.5
+      },
+      "photometric": {
+        "brightness_limit": 0.2,
+        "contrast_limit": 0.2,
+        "brightness_contrast_prob": 0.5,
+        "gaussian_noise_std_min": 0.02,
+        "gaussian_noise_std_max": 0.05,
+        "gaussian_noise_prob": 0.3,
+        "hue_shift_limit": 10,
+        "sat_shift_limit": 20,
+        "hue_sat_prob": 0.4
+      }
+    },
+    "model": {
+      "type": "base",
+      "input": "rgb_channels",
+      "channels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "base_filters": 32,
+      "num_levels": 4,
+      "use_batch_norm": true
+    },
+    "loss": {
+      "dice_weight": 1.0,
+      "sdf_weight": 0.0,
+      "boundary_weight": 0.0,
+      "sdf_loss_type": "l1",
+      "boundary_pos_weight": 5.0,
+      "dice_smooth": 1.0,
+      "sdf_near_boundary_weight": 4.0,
+      "sdf_boundary_band": 0.2
+    },
+    "training": {
+      "batch_size": 8,
+      "max_epochs": 100,
+      "learning_rate": 0.001,
+      "optimizer": "adam",
+      "adam_beta1": 0.9,
+      "adam_beta2": 0.999,
+      "adam_eps": 1e-08,
+      "lr_scheduler": "cosine",
+      "cosine_t_max": null,
+      "plateau_patience": 10,
+      "plateau_factor": 0.5,
+      "early_stopping": false,
+      "early_stopping_patience": 10,
+      "monitor_metric": "val_aji",
+      "num_workers": 4,
+      "eval_num_workers": 2,
+      "prefetch_factor": 4,
+      "amp": true,
+      "device": "cuda",
+      "seed": 123
+    },
+    "inference": {
+      "postprocess": "semantic",
+      "semantic_threshold": 0.5,
+      "sdf_threshold": 0.0,
+      "watershed_min_distance": 5,
+      "watershed_threshold_abs": 0.1,
+      "min_instance_area": 10
+    },
+    "evaluation": {
+      "pq_iou_threshold": 0.5,
+      "boundary_tolerance": 2,
+      "touching_distance": 2,
+      "touching_match_fraction": 0.3
+    }
+  }
+}
