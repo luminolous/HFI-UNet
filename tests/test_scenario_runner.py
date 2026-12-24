@@ -132,6 +132,29 @@ def test_loader_refuses_tbd_and_names_the_setting(tmp_path):
     assert config["features"]["hessian_scales"] == get_config()["features"]["hessian_scales"]
 
 
+def test_variant_filter_ignores_tbd_of_other_variants(tmp_path):
+    path = tmp_path / "s.yaml"
+    path.write_text(
+        "scenario: {name: s}\n"
+        "experiments: [{name: a}, {name: b, overrides: {features: {hessian_scales: TBD}}}]\n"
+    )
+    chosen = load_scenario_config(str(path), variants=["a"])["experiments"]
+    assert [e["name"] for e in chosen] == ["a"]
+    with pytest.raises(ValueError, match="TBD"):
+        load_scenario_config(str(path), variants=["a", "b"])
+    with pytest.raises(ValueError, match="no variant"):
+        load_scenario_config(str(path), variants=["a", "c"])
+
+
+def test_partial_scenario_can_be_completed_later(tmp_path):
+    scenario = tiny_scenario(tmp_path)
+    second = {**scenario["experiments"][0], "name": "rgb_b"}
+    first = runner.run_scenario(scenario)
+    full = runner.run_scenario({**scenario, "experiments": [*scenario["experiments"], second]})
+    assert set(full) == {"rgb", "rgb_b"}
+    assert full["rgb"] == first["rgb"]
+
+
 # ---- listing runs ----
 
 @pytest.mark.parametrize("change", [

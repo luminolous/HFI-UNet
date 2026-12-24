@@ -83,6 +83,13 @@ def main() -> int:
         default=None,
         help="Path to a scenario YAML config file.",
     )
+    parser.add_argument(
+        "--variants",
+        nargs="+",
+        default=None,
+        metavar="NAME",
+        help="Use only these variants of the scenario. The summary then covers only them.",
+    )
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument(
         "--max-steps",
@@ -114,9 +121,12 @@ def main() -> int:
 
     logger.info("Loading scenario config: %s", args.config)
     if args.max_steps is not None:
-        wiring_check(load_scenario_config(args.config, default_for_tbd=True), args.max_steps)
+        wiring_check(
+            load_scenario_config(args.config, default_for_tbd=True, variants=args.variants),
+            args.max_steps,
+        )
         return 0
-    scenario_cfg = load_scenario_config(args.config)
+    scenario_cfg = load_scenario_config(args.config, variants=args.variants)
     if args.time_check:
         time_check(scenario_cfg)
         return 0

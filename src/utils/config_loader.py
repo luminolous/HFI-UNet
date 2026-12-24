@@ -23,7 +23,7 @@ Two config formats are supported:
 
 import copy
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import yaml
 
@@ -132,7 +132,9 @@ def _drop_tbd(node: Any) -> Any:
     return node
 
 
-def load_scenario_config(path: str, default_for_tbd: bool = False) -> dict:
+def load_scenario_config(
+    path: str, default_for_tbd: bool = False, variants: Optional[List[str]] = None
+) -> dict:
     """Load and expand a scenario configuration file.
 
     Handles both flat configs (single experiment, backward compat) and the
@@ -151,14 +153,23 @@ def load_scenario_config(path: str, default_for_tbd: bool = False) -> dict:
         path: Path to the scenario YAML file.
         default_for_tbd: Use the value of default.yaml for every TBD setting.
             Only for wiring checks, whose results are thrown away.
+        variants: Keep only these experiments. The TBD settings of the others
+            are ignored. Default: all.
 
     Returns:
         Expanded scenario dict.
 
     Raises:
-        ValueError: If a setting is still TBD and default_for_tbd is False.
+        ValueError: If a setting is still TBD and default_for_tbd is False, or
+            a requested variant does not exist.
     """
     raw = load_config(path)
+    if variants is not None:
+        names = [exp["name"] for exp in raw.get("experiments", [])]
+        unknown = sorted(set(variants) - set(names))
+        if unknown:
+            raise ValueError(f"{path} has no variant {unknown}. Available: {names}")
+        raw["experiments"] = [e for e in raw["experiments"] if e["name"] in variants]
     undecided = find_tbd(raw)
     if undecided and not default_for_tbd:
         raise ValueError(
