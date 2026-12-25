@@ -1,0 +1,38 @@
+# Stage 3b: MoNuSeg. 3 variants x 3 seeds = 9 runs on the official split.
+# Test metrics are computed here, once. Settings are those of Stage 2. See
+# "Stage 3" in AGENTS/revision/EXPERIMENT_PROTOCOL.md.
+# Stage 3a needs no training: python scripts/eval_checkpoints.py
+
+scenario:
+  name: "stage3_monuseg"
+  description: "Main variants trained and tested on MoNuSeg"
+  output_root: "outputs/stage3_monuseg"
+
+eval_split: "test"
+folds: [0]
+seeds: [42, 123, 2024]
+
+base:
+  data:
+    dataset: "monuseg"
+    patch_stride: 256
+    # 1000x1000 images: 16 patches per image instead of 9, no pixel unused.
+    patch_cover_edges: true
+  model: {type: "base", channels: [0, 1, 2, 3, 4, 5]}
+  loss: {dice_weight: 1.0, sdf_weight: 0.0, boundary_weight: 0.0}
+  features:
+    hessian_scales: [1.0]  # from Stage 1
+  training:
+    learning_rate: 0.001   # from Stage 0
+    max_epochs: 100        # from Stage 0
+
+experiments:
+  - name: "rgb"
+    overrides:
+      model: {input: "rgb"}
+  - name: "rgb_hess"
+    overrides:
+      model: {input: "rgb_channels"}
+  - name: "rgb_noise"
+    overrides:
+      model: {input: "rgb_noise"}

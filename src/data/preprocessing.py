@@ -102,9 +102,12 @@ def normalize_to_unit_range(array: np.ndarray) -> np.ndarray:
 
 
 def patch_origins(
-    height: int, width: int, patch_size: int, stride: int
+    height: int, width: int, patch_size: int, stride: int, cover_edges: bool = False
 ) -> List[Tuple[int, int]]:
     """List the (y, x) corners of all patches that fit, in row-major order.
+
+    With cover_edges, a last patch flush with the bottom and right border is
+    added where the stride leaves pixels unused.
 
     Raises:
         ValueError: If the image is smaller than patch_size in either dimension.
@@ -113,11 +116,14 @@ def patch_origins(
         raise ValueError(
             f"Image ({height}x{width}) is smaller than patch_size ({patch_size})"
         )
-    return [
-        (y, x)
-        for y in range(0, height - patch_size + 1, stride)
-        for x in range(0, width - patch_size + 1, stride)
-    ]
+
+    def starts(length: int) -> List[int]:
+        positions = list(range(0, length - patch_size + 1, stride))
+        if cover_edges and positions[-1] != length - patch_size:
+            positions.append(length - patch_size)
+        return positions
+
+    return [(y, x) for y in starts(height) for x in starts(width)]
 
 
 def extract_patches(

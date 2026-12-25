@@ -12,7 +12,7 @@ from typing import Dict, List, Sequence
 import numpy as np
 import torch
 
-from src.data.folds import organ_of
+from src.data.folds import organ_label
 from src.evaluation import compute_all_metrics_single
 from src.inference.predictor import forward_whole_image, size_multiple
 from src.inference.watershed_postprocess import predictions_to_instances
@@ -77,7 +77,7 @@ def evaluate_loader(
                 gt = batch["instance_mask"][i].numpy()
                 rows.append({
                     "image": name,
-                    "organ": organ_of(name),
+                    "organ": organ_label(name),
                     **score_instances(pred, gt, config),
                 })
     return rows

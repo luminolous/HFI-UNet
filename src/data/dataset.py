@@ -103,7 +103,10 @@ class CryoNuSegDataset(Dataset):
 
         # A sample is (image name, crop); crop is None for a whole image.
         if split == "train":
-            self.samples = self._list_patches(data_cfg["patch_size"], data_cfg["patch_stride"])
+            self.samples = self._list_patches(
+                data_cfg["patch_size"], data_cfg["patch_stride"],
+                data_cfg.get("patch_cover_edges", False),
+            )
             if data_fraction < 1.0:
                 self.samples = _subsample(self.samples, data_fraction, subset_seed)
         else:
@@ -120,14 +123,14 @@ class CryoNuSegDataset(Dataset):
                 "Create the arrays with: python -m src.data.preprocess --dataset <name>"
             )
 
-    def _list_patches(self, size: int, stride: int) -> list:
+    def _list_patches(self, size: int, stride: int, cover_edges: bool) -> list:
         """List (image, crop) for all training patches."""
         samples = []
         for image in self.image_names:
             height, width = np.load(self._array_path("instances", image), mmap_mode="r").shape
             samples.extend(
                 (image, (slice(y, y + size), slice(x, x + size)))
-                for y, x in patch_origins(height, width, size, stride)
+                for y, x in patch_origins(height, width, size, stride, cover_edges)
             )
         return samples
 

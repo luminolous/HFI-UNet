@@ -10,6 +10,7 @@ Stores each image once, uncropped, so that every fold can share the same files:
 
 Usage:
     python -m src.data.preprocess --dataset cryonuseg
+    python -m src.data.preprocess --dataset monuseg
 """
 
 import argparse
@@ -21,6 +22,7 @@ from typing import Dict, List, Optional
 import cv2
 import numpy as np
 
+from src.data.monuseg import list_monuseg_images, read_annotation
 from src.data.preprocessing import apply_stain_normalization
 from src.data.sdf_generation import instance_mask_to_boundary, instance_mask_to_sdf
 from src.utils.config_loader import get_config
@@ -39,7 +41,10 @@ __all__ = [
     "check_label_source",
     "check_instance_count",
     "build_image_arrays",
+    "check_output_dir",
+    "write_arrays",
     "preprocess_cryonuseg",
+    "preprocess_monuseg",
 ]
 
 ACCEPTED_LABEL_FOLDER = "label masks modify"
@@ -145,6 +150,53 @@ def build_image_arrays(
     }
 
 
+def check_output_dir(output_dir: Path) -> None:
+    """Raise FileExistsError if the output folder already holds files."""
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise FileExistsError(
+            f"Output folder is not empty: {output_dir}. "
+            "Existing data is never overwritten; choose another --output-dir."
+        )
+
+
+def write_arrays(
+    config: dict,
+    image_paths: Dict[str, Path],
+    all_labels: Dict[str, np.ndarray],
+    output_dir: Path,
+) -> None:
+    """Compute and save the arrays of all images.
+
+    Every dataset is matched to the same stain reference, a CryoNuSeg image.
+
+    Args:
+        config: Full config. Reads preprocessing and data.datasets.cryonuseg.
+        image_paths: Image file per image name.
+        all_labels: Instance map per image name.
+        output_dir: Folder for the arrays.
+    """
+    reference_cfg = config["data"]["datasets"]["cryonuseg"]
+    reference = read_rgb(
+        Path(reference_cfg["image_dir"]) / f"{reference_cfg['stain_reference']}.tif"
+    )
+    for i, (image, path) in enumerate(image_paths.items(), start=1):
+        arrays = build_image_arrays(
+            read_rgb(path), all_labels[image], reference,
+            config["preprocessing"]["stain_norm_method"],
+            config["preprocessing"]["sdf_max_distance"],
+        )
+        for name, array in arrays.items():
+            save_numpy(array, str(output_dir / name / f"{image}.npy"))
+        logger.info("[%d/%d] %s", i, len(image_paths), image)
+
+
+def _write_manifest(manifest: dict, output_dir: Path) -> dict:
+    """Write manifest.json. Called last: its presence means a complete folder."""
+    with open(output_dir / "manifest.json", "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+    return manifest
+
+
 def preprocess_cryonuseg(config: dict, output_dir: Path) -> dict:
     """Preprocess all CryoNuSeg images and write the manifest.
 
@@ -161,15 +213,9 @@ def preprocess_cryonuseg(config: dict, output_dir: Path) -> dict:
         FileExistsError: If output_dir already holds files.
     """
     output_dir = Path(output_dir)
-    if output_dir.exists() and any(output_dir.iterdir()):
-        raise FileExistsError(
-            f"Output folder is not empty: {output_dir}. "
-            "Existing data is never overwritten; choose another --output-dir."
-        )
+    check_output_dir(output_dir)
 
     dataset_cfg = config["data"]["datasets"]["cryonuseg"]
-    stain_method = config["preprocessing"]["stain_norm_method"]
-    sdf_max_distance = config["preprocessing"]["sdf_max_distance"]
     image_dir = Path(dataset_cfg["image_dir"])
     label_dir = Path(dataset_cfg["label_dir"])
     roi_dir = Path(dataset_cfg["roi_dir"])
@@ -191,18 +237,9 @@ def preprocess_cryonuseg(config: dict, output_dir: Path) -> dict:
             "n_rois": n_rois,
         })
 
-    reference = read_rgb(image_dir / f"{dataset_cfg['stain_reference']}.tif")
-    for i, image in enumerate(images, start=1):
-        arrays = build_image_arrays(
-            read_rgb(image_dir / f"{image}.tif"), all_labels[image],
-            reference, stain_method, sdf_max_distance,
-        )
-        for name, array in arrays.items():
-            save_numpy(array, str(output_dir / name / f"{image}.npy"))
-        logger.info("[%d/%d] %s", i, len(images), image)
-
-    # Written last, so its presence means the folder is complete.
-    manifest = {
+    image_paths = {image: image_dir / f"{image}.tif" for image in images}
+    write_arrays(config, image_paths, all_labels, output_dir)
+    return _write_manifest({
         "dataset": "cryonuseg",
         "sources": {
             "images": image_dir.as_posix(),
@@ -210,21 +247,63 @@ def preprocess_cryonuseg(config: dict, output_dir: Path) -> dict:
             "rois": roi_dir.as_posix(),
         },
         "settings": {
-            "stain_norm_method": stain_method,
+            "stain_norm_method": config["preprocessing"]["stain_norm_method"],
             "stain_reference": dataset_cfg["stain_reference"],
-            "sdf_max_distance": sdf_max_distance,
+            "sdf_max_distance": config["preprocessing"]["sdf_max_distance"],
             "max_roi_count_difference": max_difference,
         },
         "n_images": len(images),
         "n_instances": sum(e["n_instances"] for e in entries),
         "images": entries,
-    }
-    with open(output_dir / "manifest.json", "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-    return manifest
+    }, output_dir)
 
 
-_DATASETS = {"cryonuseg": preprocess_cryonuseg}
+def preprocess_monuseg(config: dict, output_dir: Path) -> dict:
+    """Preprocess the official MoNuSeg training and test images.
+
+    Args:
+        config: Full config. Reads data.datasets and preprocessing.
+        output_dir: New folder for the arrays. Must not exist or must be empty.
+
+    Returns:
+        The manifest. Each image entry holds its split and the polygon counts
+        of read_annotation().
+
+    Raises:
+        FileExistsError: If output_dir already holds files.
+    """
+    output_dir = Path(output_dir)
+    check_output_dir(output_dir)
+    dataset_cfg = config["data"]["datasets"]["monuseg"]
+    image_paths, all_labels, entries = {}, {}, []
+    for split, files in list_monuseg_images(dataset_cfg).items():
+        for image, (image_path, xml_path) in files.items():
+            height, width = read_rgb(image_path).shape[:2]
+            labels, counts = read_annotation(xml_path, (height, width))
+            image_paths[image], all_labels[image] = image_path, labels
+            entries.append({
+                "image": image, "split": split, "height": height, "width": width, **counts,
+            })
+    write_arrays(config, image_paths, all_labels, output_dir)
+    return _write_manifest({
+        "dataset": "monuseg",
+        "licence": "CC BY-NC-SA 4.0",
+        "sources": {k: dataset_cfg[k] for k in (
+            "train_image_dir", "train_annotation_dir", "test_image_dir", "test_annotation_dir",
+        )},
+        "settings": {
+            "stain_norm_method": config["preprocessing"]["stain_norm_method"],
+            "stain_reference": config["data"]["datasets"]["cryonuseg"]["stain_reference"],
+            "sdf_max_distance": config["preprocessing"]["sdf_max_distance"],
+            "excluded_images": dataset_cfg["excluded_images"],
+        },
+        "n_images": len(entries),
+        "n_instances": sum(e["n_instances"] for e in entries),
+        "images": entries,
+    }, output_dir)
+
+
+_DATASETS = {"cryonuseg": preprocess_cryonuseg, "monuseg": preprocess_monuseg}
 
 
 def main() -> int:

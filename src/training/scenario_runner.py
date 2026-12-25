@@ -130,6 +130,9 @@ def resolve_config(run: Run) -> dict:
     """Return everything that defines a run, as stored in resolved_config.json."""
     config = copy.deepcopy(run.config)
     config["data"]["fold"] = run.fold
+    # Only the dataset in use: adding another one must not invalidate old runs.
+    dataset = config["data"]["dataset"]
+    config["data"]["datasets"] = {dataset: config["data"]["datasets"][dataset]}
     config["training"]["seed"] = run.seed
     resolved = {
         "variant": run.variant,

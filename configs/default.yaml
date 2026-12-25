@@ -23,15 +23,39 @@ data:
       max_roi_count_difference: 2
       folds_file: "configs/folds/cryonuseg.json"
       # Test organs of fold i. The validation pair of fold i is the test pair
-      # of fold i+1. Regenerate folds_file with: python -m src.data.folds
+      # of fold i+1. Regenerate folds_file with:
+      # python -m src.data.folds --dataset cryonuseg
       fold_test_organs:
         - ["Skin", "Testes"]
         - ["AdrenalGland", "Larynx"]
         - ["LymphNodes", "Mediastinum"]
         - ["Pancreas", "Pleura"]
         - ["Thymus", "ThyroidGland"]
+    monuseg:
+      train_image_dir: "data/raw/monuseg/train/MoNuSeg 2018 Training Data/Tissue Images"
+      train_annotation_dir: "data/raw/monuseg/train/MoNuSeg 2018 Training Data/Annotations"
+      test_image_dir: "data/raw/monuseg/test"
+      test_annotation_dir: "data/raw/monuseg/test"
+      # The download holds 37 training images. The challenge page and its organ
+      # list name 30; these 7 are not among them.
+      excluded_images:
+        - "TCGA-BC-A217-01Z-00-DX1"
+        - "TCGA-F9-A8NY-01Z-00-DX1"
+        - "TCGA-FG-A87N-01Z-00-DX1"
+        - "TCGA-MH-A561-01Z-00-DX1"
+        - "TCGA-UZ-A9PJ-01Z-00-DX1"
+        - "TCGA-UZ-A9PN-01Z-00-DX1"
+        - "TCGA-XS-A8TJ-01Z-00-DX1"
+      n_train_images: 30
+      n_test_images: 14
+      # Validation images, drawn once from the 30 training images.
+      n_val_images: 6
+      split_seed: 42
+      folds_file: "configs/folds/monuseg.json"
   # Training patches. 512x512 with stride 128 gives 3x3 = 9 patches per image.
-  # Validation and test always use whole images.
+  # Validation and test always use whole images. A scenario can set
+  # patch_cover_edges: true to add patches flush with the bottom and right
+  # border where the stride leaves pixels unused (MoNuSeg). Off if absent.
   patch_size: 256
   patch_stride: 128
   data_fraction: 1.0     # fraction of train patches to use (train-subset knob)
