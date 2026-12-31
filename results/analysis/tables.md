@@ -11,6 +11,7 @@ Mean ± standard deviation (ddof=1) over 10 organs. The touching merge rate is p
 | rgb_hess | 0.5545 ± 0.0418 | 0.4592 ± 0.0544 | 0.8308 ± 0.0309 | 0.7966 ± 0.0526 | 0.2053 |
 | rgb_hess_db | 0.5624 ± 0.0432 | 0.4676 ± 0.0560 | 0.8352 ± 0.0337 | 0.8069 ± 0.0534 | 0.1981 |
 | rgb_noise | 0.5587 ± 0.0402 | 0.4613 ± 0.0546 | 0.8345 ± 0.0279 | 0.8031 ± 0.0481 | 0.2071 |
+| stardist | 0.5344 ± 0.0508 | 0.4770 ± 0.0543 | 0.7626 ± 0.0376 | 0.6865 ± 0.0647 | 0.1519 |
 
 | kind | metric | comparison | mean difference | 95% interval | positive | p | p (Holm) | p (Holm, all) |
 |---|---|---|---|---|---|---|---|---|
@@ -44,6 +45,16 @@ Mean ± standard deviation (ddof=1) over 10 organs. The touching merge rate is p
 | exploratory | dice | rgb_hess_db - rgb | -0.0004 | [-0.0037, +0.0028] | 6/10 | 0.8457 |  |  |
 | exploratory | boundary_f1 | rgb_hess_db - rgb | +0.0015 | [-0.0013, +0.0045] | 5/10 | 0.4922 |  |  |
 | exploratory | touching_merge_rate | rgb_hess_db - rgb | -0.0149 | [-0.0327, -0.0030] | 3/10 | 0.0371 |  |  |
+| exploratory | aji | rgb - stardist | +0.0270 | [+0.0177, +0.0361] | 10/10 | 0.0020 |  |  |
+| exploratory | pq | rgb - stardist | -0.0125 | [-0.0212, -0.0053] | 1/10 | 0.0137 |  |  |
+| exploratory | dice | rgb - stardist | +0.0730 | [+0.0644, +0.0818] | 10/10 | 0.0020 |  |  |
+| exploratory | boundary_f1 | rgb - stardist | +0.1188 | [+0.1055, +0.1329] | 10/10 | 0.0020 |  |  |
+| exploratory | touching_merge_rate | rgb - stardist | +0.0537 | [+0.0443, +0.0628] | 10/10 | 0.0020 |  |  |
+| exploratory | aji | rgb_hess - stardist | +0.0200 | [+0.0122, +0.0282] | 10/10 | 0.0020 |  |  |
+| exploratory | pq | rgb_hess - stardist | -0.0178 | [-0.0265, -0.0103] | 0/10 | 0.0020 |  |  |
+| exploratory | dice | rgb_hess - stardist | +0.0682 | [+0.0603, +0.0761] | 10/10 | 0.0020 |  |  |
+| exploratory | boundary_f1 | rgb_hess - stardist | +0.1101 | [+0.0978, +0.1237] | 10/10 | 0.0020 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - stardist | +0.0513 | [+0.0399, +0.0611] | 10/10 | 0.0020 |  |  |
 
 ## Trained on CryoNuSeg, tested on MoNuSeg (`stage3a_transfer`)
 
@@ -82,6 +93,7 @@ Mean ± standard deviation (ddof=1) over 14 images. The touching merge rate is p
 | rgb | 0.6043 ± 0.0466 | 0.5230 ± 0.0646 | 0.8135 ± 0.0298 | 0.7368 ± 0.0703 | 0.1302 |
 | rgb_hess | 0.6116 ± 0.0444 | 0.5372 ± 0.0630 | 0.8157 ± 0.0297 | 0.7359 ± 0.0628 | 0.1444 |
 | rgb_noise | 0.6005 ± 0.0470 | 0.5237 ± 0.0643 | 0.8090 ± 0.0310 | 0.7302 ± 0.0658 | 0.1464 |
+| stardist | 0.6209 ± 0.0343 | 0.6126 ± 0.0419 | 0.7854 ± 0.0252 | 0.6941 ± 0.0612 | 0.1334 |
 
 | kind | metric | comparison | mean difference | 95% interval | positive | p | p (Holm) | p (Holm, all) |
 |---|---|---|---|---|---|---|---|---|
@@ -100,3 +112,13 @@ Mean ± standard deviation (ddof=1) over 14 images. The touching merge rate is p
 | exploratory | dice | rgb_noise - rgb | -0.0045 | [-0.0114, +0.0005] | 5/14 | 0.1937 |  |  |
 | exploratory | boundary_f1 | rgb_noise - rgb | -0.0065 | [-0.0192, +0.0026] | 7/14 | 0.5016 |  |  |
 | exploratory | touching_merge_rate | rgb_noise - rgb | +0.0175 | [+0.0071, +0.0282] | 10/14 | 0.0150 |  |  |
+| exploratory | aji | rgb - stardist | -0.0166 | [-0.0274, -0.0054] | 3/14 | 0.0166 |  |  |
+| exploratory | pq | rgb - stardist | -0.0896 | [-0.1061, -0.0729] | 0/14 | 0.0001 |  |  |
+| exploratory | dice | rgb - stardist | +0.0281 | [+0.0224, +0.0340] | 14/14 | 0.0001 |  |  |
+| exploratory | boundary_f1 | rgb - stardist | +0.0427 | [+0.0287, +0.0563] | 13/14 | 0.0002 |  |  |
+| exploratory | touching_merge_rate | rgb - stardist | +0.0048 | [-0.0223, +0.0318] | 7/14 | 0.5303 |  |  |
+| exploratory | aji | rgb_hess - stardist | -0.0094 | [-0.0195, +0.0008] | 4/14 | 0.1726 |  |  |
+| exploratory | pq | rgb_hess - stardist | -0.0754 | [-0.0898, -0.0604] | 0/14 | 0.0001 |  |  |
+| exploratory | dice | rgb_hess - stardist | +0.0303 | [+0.0245, +0.0363] | 14/14 | 0.0001 |  |  |
+| exploratory | boundary_f1 | rgb_hess - stardist | +0.0418 | [+0.0297, +0.0533] | 13/14 | 0.0002 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - stardist | +0.0226 | [-0.0059, +0.0500] | 10/14 | 0.0869 |  |  |

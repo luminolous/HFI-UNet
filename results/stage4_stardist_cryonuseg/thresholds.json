@@ -1,0 +1,62 @@
+{
+  "stardist fold 0 seed 42": {
+    "prob": 0.6116625070571899,
+    "nms": 0.3
+  },
+  "stardist fold 0 seed 123": {
+    "prob": 0.6621768474578857,
+    "nms": 0.3
+  },
+  "stardist fold 0 seed 2024": {
+    "prob": 0.6456605195999146,
+    "nms": 0.3
+  },
+  "stardist fold 1 seed 42": {
+    "prob": 0.5985252261161804,
+    "nms": 0.3
+  },
+  "stardist fold 1 seed 123": {
+    "prob": 0.6264208555221558,
+    "nms": 0.3
+  },
+  "stardist fold 1 seed 2024": {
+    "prob": 0.7187068462371826,
+    "nms": 0.3
+  },
+  "stardist fold 2 seed 42": {
+    "prob": 0.5938474535942078,
+    "nms": 0.3
+  },
+  "stardist fold 2 seed 123": {
+    "prob": 0.5424386262893677,
+    "nms": 0.3
+  },
+  "stardist fold 2 seed 2024": {
+    "prob": 0.5605908632278442,
+    "nms": 0.3
+  },
+  "stardist fold 3 seed 42": {
+    "prob": 0.5273600816726685,
+    "nms": 0.3
+  },
+  "stardist fold 3 seed 123": {
+    "prob": 0.4921993017196655,
+    "nms": 0.3
+  },
+  "stardist fold 3 seed 2024": {
+    "prob": 0.6349521279335022,
+    "nms": 0.3
+  },
+  "stardist fold 4 seed 42": {
+    "prob": 0.5879093408584595,
+    "nms": 0.3
+  },
+  "stardist fold 4 seed 123": {
+    "prob": 0.47900956869125366,
+    "nms": 0.3
+  },
+  "stardist fold 4 seed 2024": {
+    "prob": 0.5493579506874084,
+    "nms": 0.3
+  }
+}

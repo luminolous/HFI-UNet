@@ -1,0 +1,104 @@
+{
+  "variant": "stardist",
+  "fold": 0,
+  "seed": 123,
+  "eval_split": "test",
+  "config": {
+    "data": {
+      "raw_dir": "data/raw/cryonuseg",
+      "dataset": "monuseg",
+      "fold": 0,
+      "processed_v2_dir": "data/processed_v2",
+      "datasets": {
+        "monuseg": {
+          "train_image_dir": "data/raw/monuseg/train/MoNuSeg 2018 Training Data/Tissue Images",
+          "train_annotation_dir": "data/raw/monuseg/train/MoNuSeg 2018 Training Data/Annotations",
+          "test_image_dir": "data/raw/monuseg/test",
+          "test_annotation_dir": "data/raw/monuseg/test",
+          "excluded_images": [
+            "TCGA-BC-A217-01Z-00-DX1",
+            "TCGA-F9-A8NY-01Z-00-DX1",
+            "TCGA-FG-A87N-01Z-00-DX1",
+            "TCGA-MH-A561-01Z-00-DX1",
+            "TCGA-UZ-A9PJ-01Z-00-DX1",
+            "TCGA-UZ-A9PN-01Z-00-DX1",
+            "TCGA-XS-A8TJ-01Z-00-DX1"
+          ],
+          "n_train_images": 30,
+          "n_test_images": 14,
+          "n_val_images": 6,
+          "split_seed": 42,
+          "folds_file": "configs/folds/monuseg.json"
+        }
+      },
+      "patch_size": 256,
+      "patch_stride": 256,
+      "data_fraction": 1.0,
+      "synthetic_mode": false,
+      "synthetic_size": 64,
+      "synthetic_count": 8,
+      "patch_cover_edges": true
+    },
+    "preprocessing": {
+      "stain_norm_method": "histogram",
+      "blue_weight": 0.7,
+      "green_weight": 0.1,
+      "red_weight": 0.2,
+      "sdf_max_distance": 20
+    },
+    "augmentation": {
+      "geometric": {
+        "hflip_prob": 0.5,
+        "vflip_prob": 0.5,
+        "rotate90_prob": 0.5
+      },
+      "photometric": {
+        "brightness_limit": 0.2,
+        "contrast_limit": 0.2,
+        "brightness_contrast_prob": 0.5,
+        "gaussian_noise_std_min": 0.02,
+        "gaussian_noise_std_max": 0.05,
+        "gaussian_noise_prob": 0.3,
+        "hue_shift_limit": 10,
+        "sat_shift_limit": 20,
+        "hue_sat_prob": 0.4
+      }
+    },
+    "evaluation": {
+      "pq_iou_threshold": 0.5,
+      "boundary_tolerance": 2,
+      "touching_distance": 2,
+      "touching_match_fraction": 0.3
+    },
+    "stardist": {
+      "model": {
+        "n_rays": 32,
+        "grid": [
+          2,
+          2
+        ],
+        "train_epochs": 100,
+        "train_steps_per_epoch": 100,
+        "train_batch_size": 4,
+        "train_learning_rate": 0.0003,
+        "train_tensorboard": false
+      },
+      "normalize_percentiles": [
+        1.0,
+        99.8
+      ],
+      "nms_thresholds": [
+        0.3,
+        0.4,
+        0.5
+      ],
+      "budget_check": {
+        "last_fraction": 0.2,
+        "max_improvement": 0.01
+      }
+    },
+    "training": {
+      "seed": 123
+    }
+  }
+}

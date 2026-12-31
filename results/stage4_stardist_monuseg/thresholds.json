@@ -1,0 +1,14 @@
+{
+  "stardist fold 0 seed 42": {
+    "prob": 0.5464071035385132,
+    "nms": 0.3
+  },
+  "stardist fold 0 seed 123": {
+    "prob": 0.524448573589325,
+    "nms": 0.3
+  },
+  "stardist fold 0 seed 2024": {
+    "prob": 0.5543414354324341,
+    "nms": 0.3
+  }
+}
