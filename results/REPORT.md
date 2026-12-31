@@ -31,6 +31,7 @@ One U-Net, one Dice loss, one augmentation, one watershed. Only the input differ
 | Stage 2 | CryoNuSeg, 5 cross-organ folds, 3 seeds | held-out organs | 75 | organ (n = 10) |
 | Stage 3a | none, Stage 2 checkpoints | MoNuSeg test images | 45 checkpoints | image (n = 14) |
 | Stage 3b | MoNuSeg, official split, 3 seeds | MoNuSeg test images | 9 | image (n = 14) |
+| Stage 4 | StarDist on the data of Stage 2 and of Stage 3b, 3 seeds | as Stage 2 and 3b | 15 and 3 | as Stage 2 and 3b |
 
 Settings were chosen on validation data only: learning rate 1e-3 and 100 epochs on the RGB baseline (Stage 0), sigma 1 for the Hessian in the pilot (Stage 1). The choice of sigma was close to a tie: 0.5582 against 0.5569 for sigma 3.
 
@@ -88,6 +89,31 @@ These p values are not corrected. They suggest questions; they do not support cl
 
 Source: `results/analysis/comparisons.csv`.
 
+### Reference model: StarDist
+
+StarDist 2D was trained from scratch on the same images, folds, patches and augmentation, and scored by the same evaluator. It places the U-Net variants relative to an established model. All of its comparisons are exploratory.
+
+| Data | Model | AJI+ | PQ | Dice | Boundary F1 | Touching merge rate |
+|---|---|---|---|---|---|---|
+| CryoNuSeg | StarDist | 0.5344 ± 0.0508 | 0.4770 ± 0.0543 | 0.7626 ± 0.0376 | 0.6865 ± 0.0647 | 0.1519 |
+| | `rgb` | 0.5614 ± 0.0396 | 0.4646 ± 0.0521 | 0.8357 ± 0.0300 | 0.8053 ± 0.0497 | 0.2077 |
+| MoNuSeg | StarDist | 0.6209 ± 0.0343 | 0.6126 ± 0.0419 | 0.7854 ± 0.0252 | 0.6941 ± 0.0612 | 0.1334 |
+| | `rgb` | 0.6043 ± 0.0466 | 0.5230 ± 0.0646 | 0.8135 ± 0.0298 | 0.7368 ± 0.0703 | 0.1302 |
+
+Difference of `rgb` minus StarDist, with 95% interval and uncorrected p value:
+
+| Data | AJI+ | PQ |
+|---|---|---|
+| CryoNuSeg | +0.0270 [+0.0177, +0.0361], p = 0.0020 | -0.0125 [-0.0212, -0.0053], p = 0.0137 |
+| MoNuSeg | -0.0166 [-0.0274, -0.0054], p = 0.0166 | -0.0896 [-0.1061, -0.0729], p = 0.0001 |
+
+- Neither model is better throughout. On CryoNuSeg, `rgb` has the higher AJI+ in all 10 organs. On MoNuSeg, StarDist has the higher AJI+ in 11 of 14 images.
+- StarDist has the higher mean PQ on both datasets, and the U-Net the higher Dice and Boundary F1.
+- On both datasets, the mean AJI+ difference between `rgb` and StarDist is larger than the one between `rgb_hess` and `rgb`.
+- StarDist merges fewer touching pairs on CryoNuSeg. This rate does not count nuclei that a model misses, so it is not a full measure of separation.
+
+Source: `results/analysis/means.csv` and `results/analysis/comparisons.csv`. Thresholds, tuned on validation images: `results/stage4_stardist_cryonuseg/thresholds.json` and `results/stage4_stardist_monuseg/thresholds.json`.
+
 ### Ceiling of the post-processing
 
 The true CryoNuSeg foreground, sent through the same watershed, scores AJI+ 0.7725 and PQ 0.7332. The watershed cuts elongated nuclei into pieces and merges 0.1666 of the touching pairs even with a perfect mask. Every variant shares this limit.
@@ -108,6 +134,7 @@ Source: `results/oracle_ceiling.csv`.
 - Hessian or saddle channels help to separate touching nuclei.
 - Sigma 1 is better than sigma 3.
 - The boundary loss, on its own, improves segmentation.
+- The U-Net variants are better, or worse, than StarDist in general. The order depends on the dataset and on the metric.
 - A reason for the opposite signs. The datasets differ in organs, staining, annotation, image size and number of training patches, and the experiments do not isolate any of these.
 
 ## Limitations
@@ -122,16 +149,22 @@ Source: `results/oracle_ceiling.csv`.
 - The learning rate and the number of epochs were tuned on the RGB baseline only, which favours the baseline.
 - Channels 3 to 6 are all functions of the ratio and signs of the two eigenvalues, and Ch3 = max(0, 1 - 2 * Ch4) exactly. They are not independent features.
 - A single pixel that crosses the threshold can change the watershed, and with it the AJI+ of one image, by up to about 0.006 between CPU and GPU. Over 60 predictions the mean changed by less than 0.0001.
-- No established model has been compared yet. A StarDist reference is planned. HoVer-Net was not run, because it does not fit the 6 GB GPU.
+- StarDist is the only established model compared. HoVer-Net was not run, because it does not fit the 6 GB GPU.
+- StarDist and the U-Net differ in more than the architecture. StarDist keeps its own loss, input normalization and post-processing, tunes two thresholds on validation images, and picks its checkpoint by validation loss. The U-Net variants use a watershed with fixed settings and pick their checkpoint by validation AJI+.
+- The StarDist epochs were checked on one CryoNuSeg run only. The threshold search chose the lowest NMS candidate, 0.3, in all 18 runs, so a lower value might suit StarDist better. The candidates are its defaults and were not extended.
 - The MoNuSeg annotation files hold fewer training nuclei (16,958 in the 30 official images) than the challenge page states (around 22,000). The reason is not known. Counts: `results/monuseg_counts.csv`.
 
 ## Changes made to the protocol
 
-All were made before any test result existed.
+Before any test result existed:
 
 - Before any training: AJI+ with optimal instead of greedy matching; watershed seeds allowed at the image border; holes filled before the watershed; mean 0.4 and standard deviation 0.2 for the noise image.
 - After Stage 0: "the epoch where the curve flattens" was read as the last epoch that improves the best checkpoint. This reading was chosen after seeing the curves.
-- Before any MoNuSeg result: training patches that cover the right and bottom border.
+
+After the CryoNuSeg test results:
+
+- Before any MoNuSeg result: MoNuSeg training patches that cover the right and bottom border.
+- After the MoNuSeg results, and before any StarDist loss curve was evaluated: a definition of when the validation loss of StarDist has flattened (`results/stage4_stardist_cryonuseg/budget_check.json`).
 
 ## Correction of the first round
 
@@ -146,6 +179,9 @@ The first version of this repository reported that RGB with Hessian channels bea
 ## How to reproduce
 
 ```
+# StarDist: training in WSL2, see baselines/stardist/README.md
+python scripts/score_stardist.py --config configs/revision/stage4_stardist_cryonuseg.yaml
+python scripts/score_stardist.py --config configs/revision/stage4_stardist_monuseg.yaml
 python scripts/analyze.py         # tables, refuses to run if a run is missing
 python scripts/make_figures.py    # figures, needs the checkpoints in outputs/
 ```

@@ -9,7 +9,7 @@
 [![Dataset](https://img.shields.io/badge/Dataset-CryoNuSeg-blueviolet)](https://www.kaggle.com/datasets/ipateam/segmentation-of-nuclei-in-cryosectioned-he-images)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-This repository tests one question: do Hessian-derived input channels help a U-Net segment nuclei? The answer from 110 controlled runs is: not consistently. The effect on AJI+ is about 0.01 or less, negative when trained on CryoNuSeg and positive when trained on MoNuSeg. The full report is in [results/REPORT.md](results/REPORT.md).
+This repository tests one question: do Hessian-derived input channels help a U-Net segment nuclei? The answer from 110 U-Net runs is: not consistently. The effect on AJI+ is about 0.01 or less, negative when trained on CryoNuSeg and positive when trained on MoNuSeg. The full report is in [results/REPORT.md](results/REPORT.md).
 
 </div>
 
@@ -53,6 +53,7 @@ Ch3 to Ch6 are all functions of the ratio and signs of the two eigenvalues, and 
 | 2 | all variants on CryoNuSeg, 5 cross-organ folds, 3 seeds | 75 | test |
 | 3a | Stage 2 checkpoints on the MoNuSeg test images | 45 checkpoints | test |
 | 3b | `rgb`, `rgb_hess`, `rgb_noise` trained on MoNuSeg, 3 seeds | 9 | test |
+| 4 | StarDist from scratch, on the data of Stage 2 and 3b | 18 | test |
 
 Primary comparisons are `rgb_hess` against `rgb` and against `rgb_noise` on AJI+: two-sided Wilcoxon signed-rank tests over organs (CryoNuSeg, n = 10) or test images (MoNuSeg, n = 14), with Holm correction over the two.
 
@@ -74,10 +75,18 @@ Paired difference of `rgb_hess`, with 95% bootstrap interval and Holm-corrected 
 | Stage 3a | -0.0035 [-0.0072, +0.0002], p = 0.1189 | -0.0036 [-0.0058, -0.0016], p = 0.0105 |
 | Stage 3b | +0.0072 [+0.0026, +0.0118], p = 0.0107 | +0.0111 [+0.0041, +0.0206], p = 0.0017 |
 
+StarDist as a reference, trained on the same images, folds and augmentation (exploratory):
+
+| Data | StarDist AJI+ | `rgb` AJI+ | StarDist PQ | `rgb` PQ |
+|---|---|---|---|---|
+| CryoNuSeg | 0.5344 | 0.5614 | 0.4770 | 0.4646 |
+| MoNuSeg | 0.6209 | 0.6043 | 0.6126 | 0.5230 |
+
 ![Paired differences per organ and image](results/figures/paired_differences.png)
 
 - The Hessian channels lower AJI+ slightly when trained and tested on CryoNuSeg and raise it slightly when trained and tested on MoNuSeg. The experiments do not show why.
 - They do not reduce merges of touching nuclei in any experiment.
+- The U-Net and StarDist trade places: the order depends on the dataset and the metric.
 - Stage 3b rests on one split and three runs per variant, so it is weaker evidence than Stage 2.
 - A perfect semantic mask reaches AJI+ 0.7725 on CryoNuSeg with this watershed, which limits every variant.
 
@@ -124,6 +133,9 @@ python run.py --config configs/revision/stage1_pilot.yaml
 python run.py --config configs/revision/stage2_full.yaml
 python scripts/eval_checkpoints.py                              # Stage 3a
 python run.py --config configs/revision/stage3_monuseg.yaml     # Stage 3b
+# Stage 4, StarDist: training in WSL2, see baselines/stardist/README.md
+python scripts/score_stardist.py --config configs/revision/stage4_stardist_cryonuseg.yaml
+python scripts/score_stardist.py --config configs/revision/stage4_stardist_monuseg.yaml
 python scripts/analyze.py
 python scripts/make_figures.py
 ```
