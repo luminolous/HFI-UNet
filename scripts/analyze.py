@@ -19,12 +19,17 @@ corrects over the primary comparisons of all experiments together, as a
 stricter check that the protocol does not ask for. All other comparisons are
 exploratory; their p values are not corrected.
 
+StarDist is added to the experiment on the same images and folds. All its
+comparisons are exploratory.
+
 The script refuses to run if any run or image is missing.
 
 Usage:
     python scripts/analyze.py
+    python scripts/analyze.py --without-stardist    # before Stage 4 is done
 """
 
+import argparse
 import csv
 import sys
 from collections import defaultdict
@@ -51,7 +56,7 @@ OUTPUT_DIR = Path("results/analysis")
 METRICS = ("aji", "pq", "dice", "boundary_f1", "touching_merge_rate")
 PRIMARY = (("rgb_hess", "rgb"), ("rgb_hess", "rgb_noise"))
 EXPLORATORY = (("rgb_noise", "rgb"), ("rgb_ch2", "rgb"), ("rgb_hess_db", "rgb_hess"),
-               ("rgb_hess_db", "rgb"))
+               ("rgb_hess_db", "rgb"), ("rgb", "stardist"), ("rgb_hess", "stardist"))
 N_RESAMPLES = 10_000
 BOOTSTRAP_SEED = 0
 
@@ -68,19 +73,29 @@ class Experiment:
     unit: str           # column of the per-image table: "organ" or "image"
     variants: tuple = ()        # subset of the scenario; empty: all
     test_dataset: str = ""      # tested on another dataset than trained on
+    stardist: str = ""          # name of the Stage 4 scenario on the same images
 
     def path(self) -> Path:
         """Return the per-image table."""
         return Path("results") / self.name / "per_image_metrics.csv"
 
 
+
+def stardist_experiment(experiment: Experiment) -> Experiment:
+    """Return the Stage 4 scenario that belongs to an experiment."""
+    name = experiment.stardist
+    return Experiment(name, experiment.title, f"configs/revision/{name}.yaml", experiment.unit)
+
+
 EXPERIMENTS = (
     Experiment("stage2_full", "CryoNuSeg, 5 cross-organ folds",
-               "configs/revision/stage2_full.yaml", "organ"),
+               "configs/revision/stage2_full.yaml", "organ",
+               stardist="stage4_stardist_cryonuseg"),
     Experiment("stage3a_transfer", "Trained on CryoNuSeg, tested on MoNuSeg",
                SOURCE_CONFIG, "image", tuple(TRANSFER_VARIANTS), TRANSFER_DATASET),
     Experiment("stage3_monuseg", "Trained and tested on MoNuSeg",
-               "configs/revision/stage3_monuseg.yaml", "image"),
+               "configs/revision/stage3_monuseg.yaml", "image",
+               stardist="stage4_stardist_monuseg"),
 )
 
 
@@ -282,10 +297,20 @@ def load_rows(experiment: Experiment) -> List[dict]:
     return rows
 
 
+def load_with_stardist(experiment: Experiment) -> List[dict]:
+    """Read an experiment and append its StarDist rows, if it has any."""
+    rows = load_rows(experiment)
+    return rows + load_rows(stardist_experiment(experiment)) if experiment.stardist else rows
+
+
 def main() -> int:
     """Analyse all experiments and write the tables."""
+    parser = argparse.ArgumentParser(description="Statistics of the protocol.")
+    parser.add_argument("--without-stardist", action="store_true",
+                        help="leave out Stage 4, before it is finished")
+    load = load_rows if parser.parse_args().without_stardist else load_with_stardist
     # Load everything first: nothing is written if any experiment is incomplete.
-    rows = {e.name: load_rows(e) for e in EXPERIMENTS}
+    rows = {e.name: load(e) for e in EXPERIMENTS}
     loaded = {e.name: unit_values(rows[e.name], e.unit) for e in EXPERIMENTS}
     means = [
         row for name, values in loaded.items()

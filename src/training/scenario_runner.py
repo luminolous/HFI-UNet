@@ -69,6 +69,9 @@ __all__ = [
     "wiring_check",
     "time_check",
     "estimate_run_seconds",
+    "git_state_of_repo",
+    "aggregate_and_report",
+    "copy_results",
     "aggregate_all_scenarios",
 ]
 
@@ -177,11 +180,12 @@ def check_existing_run(run: Run, folder: str) -> bool:
     return os.path.isfile(os.path.join(folder, "run_info.json"))
 
 
-def _git_state() -> dict:
+def git_state_of_repo() -> dict:
     """Return the current commit and whether tracked files are modified."""
     def git(*args: str) -> str:
         return subprocess.run(
-            ["git", *args], cwd=_REPO_ROOT, check=True, capture_output=True, text=True
+            # For WSL: do not rewrite the index, and accept Windows line endings.
+            ["git", "--no-optional-locks", "-c", "core.autocrlf=true", *args], cwd=_REPO_ROOT, check=True, capture_output=True, text=True
         ).stdout.strip()
 
     return {
@@ -217,7 +221,7 @@ def run_one(
     """
     start = time.time()
     # Read before training: the code that runs now is the code of this commit.
-    git_state = _git_state()
+    git_state = git_state_of_repo()
     resolved = resolve_config(run)
     config = resolved["config"]
     train_cfg = config["training"]
@@ -339,13 +343,13 @@ def run_scenario(
         info = run_one(run, run.folder(output_root), max_steps=max_steps)
         logger.info("Run done in %.1fs", info["wall_seconds"])
 
-    summary = _aggregate_and_report(runs, output_root)
+    summary = aggregate_and_report(runs, output_root)
     if results_dir is not None:
-        _copy_results(runs, output_root, results_dir)
+        copy_results(runs, output_root, results_dir)
     return summary
 
 
-def _copy_results(runs: List[Run], output_root: str, results_dir: str) -> None:
+def copy_results(runs: List[Run], output_root: str, results_dir: str) -> None:
     """Copy the files that are versioned: summary, per-image metrics, configs."""
     config_dir = os.path.join(results_dir, "resolved_configs")
     ensure_dir(config_dir)
@@ -450,7 +454,7 @@ def _format_mean_std(entry: dict) -> str:
     return f"{entry['mean']:.3f}" + ("" if std is None else f" +- {std:.3f}")
 
 
-def _aggregate_and_report(runs: List[Run], output_root: str) -> dict:
+def aggregate_and_report(runs: List[Run], output_root: str) -> dict:
     """Aggregate over the runs (fold x seed) of each variant and save the tables."""
     per_run: Dict[str, List[dict]] = {}
     per_image: List[dict] = []

@@ -21,6 +21,8 @@ __all__ = [
     "SUMMARY_METRICS",
     "CSV_COLUMNS",
     "score_instances",
+    "export_instances",
+    "score_exported",
     "evaluate_loader",
     "pool_metrics",
     "write_per_image_csv",
@@ -48,6 +50,40 @@ def score_instances(pred: np.ndarray, gt: np.ndarray, config: dict) -> Dict[str,
         touching_match_fraction=eval_cfg["touching_match_fraction"],
     )
     return {k: metrics[k] for k in (*_AVERAGED, *_COUNTS, "touching_merge_rate")}
+
+
+def export_instances(instances: np.ndarray, folder: Path, image: str) -> None:
+    """Save an instance map as <folder>/<image>.npy, for score_exported()."""
+    if instances.ndim != 2 or not np.issubdtype(instances.dtype, np.integer):
+        raise ValueError(f"Expected a 2D integer map, got {instances.shape} {instances.dtype}.")
+    folder.mkdir(parents=True, exist_ok=True)
+    np.save(folder / f"{image}.npy", instances.astype(np.int32))
+
+
+def score_exported(
+    pred_dir: Path, gt_dir: Path, images: Sequence[str], config: dict
+) -> List[dict]:
+    """Score instance maps saved by export_instances(), as evaluate_loader() does.
+
+    Raises:
+        FileNotFoundError: If pred_dir does not hold exactly the given images.
+        ValueError: If a prediction and its ground truth differ in shape.
+    """
+    found = {path.stem for path in pred_dir.glob("*.npy")}
+    if found != set(images):
+        raise FileNotFoundError(
+            f"{pred_dir}: missing {sorted(set(images) - found)}, "
+            f"unexpected {sorted(found - set(images))}"
+        )
+    rows = []
+    for image in images:
+        pred, gt = np.load(pred_dir / f"{image}.npy"), np.load(gt_dir / f"{image}.npy")
+        if pred.shape != gt.shape:
+            raise ValueError(f"{image}: prediction {pred.shape}, ground truth {gt.shape}")
+        rows.append({
+            "image": image, "organ": organ_label(image), **score_instances(pred, gt, config),
+        })
+    return rows
 
 
 def evaluate_loader(

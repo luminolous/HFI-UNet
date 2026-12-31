@@ -1,0 +1,41 @@
+# Stage 4: StarDist reference model on CryoNuSeg, 15 runs. See "Stage 4" in
+# AGENTS/revision/EXPERIMENT_PROTOCOL.md. Not for run.py: train in WSL2 with
+# baselines/stardist/train.py, then score with scripts/score_stardist.py.
+# The "stardist" section must be the same in both stage4 files.
+
+scenario:
+  name: "stage4_stardist_cryonuseg"
+  description: "StarDist 2D trained from scratch on RGB"
+  output_root: "outputs/stage4_stardist_cryonuseg"
+
+eval_split: "test"
+folds: [0, 1, 2, 3, 4]
+seeds: [42, 123, 2024]
+
+base:
+  # Used by StarDist only. Values are the StarDist defaults and those of its
+  # official 2D example, except epochs and batch size, which the protocol sets.
+  stardist:
+    # Arguments of Config2D. Learning rate schedule and loss are the defaults.
+    model:
+      n_rays: 32
+      grid: [2, 2]
+      train_epochs: 100
+      train_steps_per_epoch: 100
+      train_batch_size: 4
+      train_learning_rate: 0.0003
+      train_tensorboard: false
+    # Percentiles of the whole image, per color channel.
+    normalize_percentiles: [1.0, 99.8]
+    # Candidates of the threshold search on validation images. For each NMS
+    # threshold, StarDist searches the probability threshold.
+    nms_thresholds: [0.3, 0.4, 0.5]
+    # The validation loss has flattened if its minimum over all epochs is at
+    # most max_improvement (relative) below the minimum without the last epochs.
+    budget_check:
+      last_fraction: 0.2
+      max_improvement: 0.01
+
+experiments:
+  - name: "stardist"
+    overrides: {}
