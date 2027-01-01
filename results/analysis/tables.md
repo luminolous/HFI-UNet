@@ -13,48 +13,48 @@ Mean ± standard deviation (ddof=1) over 10 organs. The touching merge rate is p
 | rgb_noise | 0.5587 ± 0.0402 | 0.4613 ± 0.0546 | 0.8345 ± 0.0279 | 0.8031 ± 0.0481 | 0.2071 |
 | stardist | 0.5344 ± 0.0508 | 0.4770 ± 0.0543 | 0.7626 ± 0.0376 | 0.6865 ± 0.0647 | 0.1519 |
 
-| kind | metric | comparison | mean difference | 95% interval | positive | p | p (Holm) | p (Holm, all) |
-|---|---|---|---|---|---|---|---|---|
-| primary | aji | rgb_hess - rgb | -0.0069 | [-0.0100, -0.0039] | 0/10 | 0.0020 | 0.0039 | 0.0098 |
-| primary | aji | rgb_hess - rgb_noise | -0.0043 | [-0.0081, -0.0003] | 3/10 | 0.1055 | 0.1055 | 0.2109 |
-| exploratory | pq | rgb_hess - rgb | -0.0053 | [-0.0099, -0.0004] | 2/10 | 0.0840 |  |  |
-| exploratory | dice | rgb_hess - rgb | -0.0049 | [-0.0071, -0.0028] | 0/10 | 0.0020 |  |  |
-| exploratory | boundary_f1 | rgb_hess - rgb | -0.0087 | [-0.0126, -0.0051] | 0/10 | 0.0020 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - rgb | -0.0023 | [-0.0110, +0.0071] | 3/10 | 0.5566 |  |  |
-| exploratory | pq | rgb_hess - rgb_noise | -0.0021 | [-0.0069, +0.0034] | 4/10 | 0.4922 |  |  |
-| exploratory | dice | rgb_hess - rgb_noise | -0.0037 | [-0.0069, -0.0008] | 2/10 | 0.0645 |  |  |
-| exploratory | boundary_f1 | rgb_hess - rgb_noise | -0.0065 | [-0.0112, -0.0021] | 2/10 | 0.0371 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - rgb_noise | +0.0051 | [-0.0017, +0.0108] | 8/10 | 0.1934 |  |  |
-| exploratory | aji | rgb_noise - rgb | -0.0027 | [-0.0066, +0.0018] | 3/10 | 0.3223 |  |  |
-| exploratory | pq | rgb_noise - rgb | -0.0033 | [-0.0086, +0.0029] | 3/10 | 0.3223 |  |  |
-| exploratory | dice | rgb_noise - rgb | -0.0012 | [-0.0041, +0.0018] | 3/10 | 0.4922 |  |  |
-| exploratory | boundary_f1 | rgb_noise - rgb | -0.0022 | [-0.0058, +0.0012] | 3/10 | 0.2754 |  |  |
-| exploratory | touching_merge_rate | rgb_noise - rgb | -0.0074 | [-0.0183, +0.0033] | 4/10 | 0.2754 |  |  |
-| exploratory | aji | rgb_ch2 - rgb | -0.0051 | [-0.0075, -0.0023] | 2/10 | 0.0098 |  |  |
-| exploratory | pq | rgb_ch2 - rgb | -0.0046 | [-0.0101, +0.0013] | 2/10 | 0.2324 |  |  |
-| exploratory | dice | rgb_ch2 - rgb | -0.0035 | [-0.0052, -0.0014] | 1/10 | 0.0137 |  |  |
-| exploratory | boundary_f1 | rgb_ch2 - rgb | -0.0042 | [-0.0067, -0.0019] | 1/10 | 0.0098 |  |  |
-| exploratory | touching_merge_rate | rgb_ch2 - rgb | -0.0025 | [-0.0132, +0.0070] | 3/10 | 0.6250 |  |  |
-| exploratory | aji | rgb_hess_db - rgb_hess | +0.0079 | [+0.0042, +0.0116] | 9/10 | 0.0059 |  |  |
-| exploratory | pq | rgb_hess_db - rgb_hess | +0.0084 | [+0.0033, +0.0123] | 9/10 | 0.0195 |  |  |
-| exploratory | dice | rgb_hess_db - rgb_hess | +0.0044 | [+0.0003, +0.0084] | 8/10 | 0.0840 |  |  |
-| exploratory | boundary_f1 | rgb_hess_db - rgb_hess | +0.0102 | [+0.0063, +0.0136] | 9/10 | 0.0039 |  |  |
-| exploratory | touching_merge_rate | rgb_hess_db - rgb_hess | -0.0125 | [-0.0277, +0.0010] | 3/10 | 0.1641 |  |  |
-| exploratory | aji | rgb_hess_db - rgb | +0.0010 | [-0.0018, +0.0037] | 7/10 | 0.5566 |  |  |
-| exploratory | pq | rgb_hess_db - rgb | +0.0031 | [-0.0020, +0.0084] | 6/10 | 0.4922 |  |  |
-| exploratory | dice | rgb_hess_db - rgb | -0.0004 | [-0.0037, +0.0028] | 6/10 | 0.8457 |  |  |
-| exploratory | boundary_f1 | rgb_hess_db - rgb | +0.0015 | [-0.0013, +0.0045] | 5/10 | 0.4922 |  |  |
-| exploratory | touching_merge_rate | rgb_hess_db - rgb | -0.0149 | [-0.0327, -0.0030] | 3/10 | 0.0371 |  |  |
-| exploratory | aji | rgb - stardist | +0.0270 | [+0.0177, +0.0361] | 10/10 | 0.0020 |  |  |
-| exploratory | pq | rgb - stardist | -0.0125 | [-0.0212, -0.0053] | 1/10 | 0.0137 |  |  |
-| exploratory | dice | rgb - stardist | +0.0730 | [+0.0644, +0.0818] | 10/10 | 0.0020 |  |  |
-| exploratory | boundary_f1 | rgb - stardist | +0.1188 | [+0.1055, +0.1329] | 10/10 | 0.0020 |  |  |
-| exploratory | touching_merge_rate | rgb - stardist | +0.0537 | [+0.0443, +0.0628] | 10/10 | 0.0020 |  |  |
-| exploratory | aji | rgb_hess - stardist | +0.0200 | [+0.0122, +0.0282] | 10/10 | 0.0020 |  |  |
-| exploratory | pq | rgb_hess - stardist | -0.0178 | [-0.0265, -0.0103] | 0/10 | 0.0020 |  |  |
-| exploratory | dice | rgb_hess - stardist | +0.0682 | [+0.0603, +0.0761] | 10/10 | 0.0020 |  |  |
-| exploratory | boundary_f1 | rgb_hess - stardist | +0.1101 | [+0.0978, +0.1237] | 10/10 | 0.0020 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - stardist | +0.0513 | [+0.0399, +0.0611] | 10/10 | 0.0020 |  |  |
+| kind | metric | comparison | mean difference | 95% interval | 95% interval, units and runs | positive | p | p (Holm) | p (Holm, all) |
+|---|---|---|---|---|---|---|---|---|---|
+| primary | aji | rgb_hess - rgb | -0.0069 | [-0.0100, -0.0039] | [-0.0124, -0.0007] | 0/10 | 0.0020 | 0.0039 | 0.0098 |
+| primary | aji | rgb_hess - rgb_noise | -0.0043 | [-0.0081, -0.0003] | [-0.0094, +0.0013] | 3/10 | 0.1055 | 0.1055 | 0.2109 |
+| exploratory | pq | rgb_hess - rgb | -0.0053 | [-0.0099, -0.0004] | [-0.0123, +0.0017] | 2/10 | 0.0840 |  |  |
+| exploratory | dice | rgb_hess - rgb | -0.0049 | [-0.0071, -0.0028] | [-0.0086, -0.0010] | 0/10 | 0.0020 |  |  |
+| exploratory | boundary_f1 | rgb_hess - rgb | -0.0087 | [-0.0126, -0.0051] | [-0.0145, -0.0034] | 0/10 | 0.0020 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - rgb | -0.0023 | [-0.0110, +0.0071] | [-0.0163, +0.0120] | 3/10 | 0.5566 |  |  |
+| exploratory | pq | rgb_hess - rgb_noise | -0.0021 | [-0.0069, +0.0034] | [-0.0088, +0.0054] | 4/10 | 0.4922 |  |  |
+| exploratory | dice | rgb_hess - rgb_noise | -0.0037 | [-0.0069, -0.0008] | [-0.0086, +0.0018] | 2/10 | 0.0645 |  |  |
+| exploratory | boundary_f1 | rgb_hess - rgb_noise | -0.0065 | [-0.0112, -0.0021] | [-0.0131, -0.0000] | 2/10 | 0.0371 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - rgb_noise | +0.0051 | [-0.0017, +0.0108] | [-0.0074, +0.0176] | 8/10 | 0.1934 |  |  |
+| exploratory | aji | rgb_noise - rgb | -0.0027 | [-0.0066, +0.0018] | [-0.0091, +0.0034] | 3/10 | 0.3223 |  |  |
+| exploratory | pq | rgb_noise - rgb | -0.0033 | [-0.0086, +0.0029] | [-0.0115, +0.0041] | 3/10 | 0.3223 |  |  |
+| exploratory | dice | rgb_noise - rgb | -0.0012 | [-0.0041, +0.0018] | [-0.0064, +0.0036] | 3/10 | 0.4922 |  |  |
+| exploratory | boundary_f1 | rgb_noise - rgb | -0.0022 | [-0.0058, +0.0012] | [-0.0081, +0.0037] | 3/10 | 0.2754 |  |  |
+| exploratory | touching_merge_rate | rgb_noise - rgb | -0.0074 | [-0.0183, +0.0033] | [-0.0216, +0.0054] | 4/10 | 0.2754 |  |  |
+| exploratory | aji | rgb_ch2 - rgb | -0.0051 | [-0.0075, -0.0023] | [-0.0122, +0.0010] | 2/10 | 0.0098 |  |  |
+| exploratory | pq | rgb_ch2 - rgb | -0.0046 | [-0.0101, +0.0013] | [-0.0144, +0.0030] | 2/10 | 0.2324 |  |  |
+| exploratory | dice | rgb_ch2 - rgb | -0.0035 | [-0.0052, -0.0014] | [-0.0076, +0.0004] | 1/10 | 0.0137 |  |  |
+| exploratory | boundary_f1 | rgb_ch2 - rgb | -0.0042 | [-0.0067, -0.0019] | [-0.0094, +0.0008] | 1/10 | 0.0098 |  |  |
+| exploratory | touching_merge_rate | rgb_ch2 - rgb | -0.0025 | [-0.0132, +0.0070] | [-0.0169, +0.0124] | 3/10 | 0.6250 |  |  |
+| exploratory | aji | rgb_hess_db - rgb_hess | +0.0079 | [+0.0042, +0.0116] | [+0.0025, +0.0135] | 9/10 | 0.0059 |  |  |
+| exploratory | pq | rgb_hess_db - rgb_hess | +0.0084 | [+0.0033, +0.0123] | [+0.0018, +0.0148] | 9/10 | 0.0195 |  |  |
+| exploratory | dice | rgb_hess_db - rgb_hess | +0.0044 | [+0.0003, +0.0084] | [-0.0009, +0.0096] | 8/10 | 0.0840 |  |  |
+| exploratory | boundary_f1 | rgb_hess_db - rgb_hess | +0.0102 | [+0.0063, +0.0136] | [+0.0046, +0.0155] | 9/10 | 0.0039 |  |  |
+| exploratory | touching_merge_rate | rgb_hess_db - rgb_hess | -0.0125 | [-0.0277, +0.0010] | [-0.0314, +0.0053] | 3/10 | 0.1641 |  |  |
+| exploratory | aji | rgb_hess_db - rgb | +0.0010 | [-0.0018, +0.0037] | [-0.0047, +0.0066] | 7/10 | 0.5566 |  |  |
+| exploratory | pq | rgb_hess_db - rgb | +0.0031 | [-0.0020, +0.0084] | [-0.0048, +0.0101] | 6/10 | 0.4922 |  |  |
+| exploratory | dice | rgb_hess_db - rgb | -0.0004 | [-0.0037, +0.0028] | [-0.0051, +0.0039] | 6/10 | 0.8457 |  |  |
+| exploratory | boundary_f1 | rgb_hess_db - rgb | +0.0015 | [-0.0013, +0.0045] | [-0.0038, +0.0065] | 5/10 | 0.4922 |  |  |
+| exploratory | touching_merge_rate | rgb_hess_db - rgb | -0.0149 | [-0.0327, -0.0030] | [-0.0343, +0.0014] | 3/10 | 0.0371 |  |  |
+| exploratory | aji | rgb - stardist | +0.0270 | [+0.0177, +0.0361] | [+0.0160, +0.0380] | 10/10 | 0.0020 |  |  |
+| exploratory | pq | rgb - stardist | -0.0125 | [-0.0212, -0.0053] | [-0.0233, -0.0023] | 1/10 | 0.0137 |  |  |
+| exploratory | dice | rgb - stardist | +0.0730 | [+0.0644, +0.0818] | [+0.0639, +0.0828] | 10/10 | 0.0020 |  |  |
+| exploratory | boundary_f1 | rgb - stardist | +0.1188 | [+0.1055, +0.1329] | [+0.1050, +0.1336] | 10/10 | 0.0020 |  |  |
+| exploratory | touching_merge_rate | rgb - stardist | +0.0537 | [+0.0443, +0.0628] | [+0.0419, +0.0655] | 10/10 | 0.0020 |  |  |
+| exploratory | aji | rgb_hess - stardist | +0.0200 | [+0.0122, +0.0282] | [+0.0110, +0.0300] | 10/10 | 0.0020 |  |  |
+| exploratory | pq | rgb_hess - stardist | -0.0178 | [-0.0265, -0.0103] | [-0.0281, -0.0075] | 0/10 | 0.0020 |  |  |
+| exploratory | dice | rgb_hess - stardist | +0.0682 | [+0.0603, +0.0761] | [+0.0596, +0.0774] | 10/10 | 0.0020 |  |  |
+| exploratory | boundary_f1 | rgb_hess - stardist | +0.1101 | [+0.0978, +0.1237] | [+0.0971, +0.1246] | 10/10 | 0.0020 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - stardist | +0.0513 | [+0.0399, +0.0611] | [+0.0369, +0.0675] | 10/10 | 0.0020 |  |  |
 
 ## Trained on CryoNuSeg, tested on MoNuSeg (`stage3a_transfer`)
 
@@ -66,23 +66,23 @@ Mean ± standard deviation (ddof=1) over 14 images. The touching merge rate is p
 | rgb_hess | 0.5680 ± 0.0376 | 0.4823 ± 0.0588 | 0.7951 ± 0.0264 | 0.7045 ± 0.0423 | 0.1171 |
 | rgb_noise | 0.5716 ± 0.0365 | 0.4834 ± 0.0567 | 0.7983 ± 0.0254 | 0.7110 ± 0.0427 | 0.1099 |
 
-| kind | metric | comparison | mean difference | 95% interval | positive | p | p (Holm) | p (Holm, all) |
-|---|---|---|---|---|---|---|---|---|
-| primary | aji | rgb_hess - rgb | -0.0035 | [-0.0072, +0.0002] | 5/14 | 0.1189 | 0.1189 | 0.2109 |
-| primary | aji | rgb_hess - rgb_noise | -0.0036 | [-0.0058, -0.0016] | 4/14 | 0.0052 | 0.0105 | 0.0210 |
-| exploratory | pq | rgb_hess - rgb | -0.0015 | [-0.0059, +0.0030] | 6/14 | 0.5016 |  |  |
-| exploratory | dice | rgb_hess - rgb | -0.0023 | [-0.0050, +0.0003] | 3/14 | 0.0906 |  |  |
-| exploratory | boundary_f1 | rgb_hess - rgb | -0.0050 | [-0.0089, -0.0012] | 2/14 | 0.0203 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - rgb | -0.0023 | [-0.0139, +0.0071] | 9/14 | 0.5830 |  |  |
-| exploratory | pq | rgb_hess - rgb_noise | -0.0011 | [-0.0042, +0.0021] | 6/14 | 0.5016 |  |  |
-| exploratory | dice | rgb_hess - rgb_noise | -0.0032 | [-0.0051, -0.0016] | 3/14 | 0.0023 |  |  |
-| exploratory | boundary_f1 | rgb_hess - rgb_noise | -0.0065 | [-0.0092, -0.0042] | 1/14 | 0.0002 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - rgb_noise | +0.0061 | [+0.0000, +0.0109] | 12/14 | 0.0245 |  |  |
-| exploratory | aji | rgb_noise - rgb | +0.0001 | [-0.0021, +0.0025] | 7/14 | 0.9032 |  |  |
-| exploratory | pq | rgb_noise - rgb | -0.0004 | [-0.0028, +0.0023] | 5/14 | 0.7148 |  |  |
-| exploratory | dice | rgb_noise - rgb | +0.0009 | [-0.0005, +0.0025] | 7/14 | 0.6698 |  |  |
-| exploratory | boundary_f1 | rgb_noise - rgb | +0.0015 | [-0.0013, +0.0049] | 5/14 | 0.9032 |  |  |
-| exploratory | touching_merge_rate | rgb_noise - rgb | -0.0083 | [-0.0153, -0.0023] | 3/14 | 0.0231 |  |  |
+| kind | metric | comparison | mean difference | 95% interval | 95% interval, units and runs | positive | p | p (Holm) | p (Holm, all) |
+|---|---|---|---|---|---|---|---|---|---|
+| primary | aji | rgb_hess - rgb | -0.0035 | [-0.0072, +0.0002] | [-0.0090, +0.0021] | 5/14 | 0.1189 | 0.1189 | 0.2109 |
+| primary | aji | rgb_hess - rgb_noise | -0.0036 | [-0.0058, -0.0016] | [-0.0083, +0.0011] | 4/14 | 0.0052 | 0.0105 | 0.0210 |
+| exploratory | pq | rgb_hess - rgb | -0.0015 | [-0.0059, +0.0030] | [-0.0082, +0.0052] | 6/14 | 0.5016 |  |  |
+| exploratory | dice | rgb_hess - rgb | -0.0023 | [-0.0050, +0.0003] | [-0.0068, +0.0019] | 3/14 | 0.0906 |  |  |
+| exploratory | boundary_f1 | rgb_hess - rgb | -0.0050 | [-0.0089, -0.0012] | [-0.0123, +0.0021] | 2/14 | 0.0203 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - rgb | -0.0023 | [-0.0139, +0.0071] | [-0.0197, +0.0142] | 9/14 | 0.5830 |  |  |
+| exploratory | pq | rgb_hess - rgb_noise | -0.0011 | [-0.0042, +0.0021] | [-0.0076, +0.0054] | 6/14 | 0.5016 |  |  |
+| exploratory | dice | rgb_hess - rgb_noise | -0.0032 | [-0.0051, -0.0016] | [-0.0070, +0.0003] | 3/14 | 0.0023 |  |  |
+| exploratory | boundary_f1 | rgb_hess - rgb_noise | -0.0065 | [-0.0092, -0.0042] | [-0.0130, -0.0006] | 1/14 | 0.0002 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - rgb_noise | +0.0061 | [+0.0000, +0.0109] | [-0.0057, +0.0166] | 12/14 | 0.0245 |  |  |
+| exploratory | aji | rgb_noise - rgb | +0.0001 | [-0.0021, +0.0025] | [-0.0048, +0.0050] | 7/14 | 0.9032 |  |  |
+| exploratory | pq | rgb_noise - rgb | -0.0004 | [-0.0028, +0.0023] | [-0.0078, +0.0066] | 5/14 | 0.7148 |  |  |
+| exploratory | dice | rgb_noise - rgb | +0.0009 | [-0.0005, +0.0025] | [-0.0022, +0.0043] | 7/14 | 0.6698 |  |  |
+| exploratory | boundary_f1 | rgb_noise - rgb | +0.0015 | [-0.0013, +0.0049] | [-0.0039, +0.0077] | 5/14 | 0.9032 |  |  |
+| exploratory | touching_merge_rate | rgb_noise - rgb | -0.0083 | [-0.0153, -0.0023] | [-0.0230, +0.0045] | 3/14 | 0.0231 |  |  |
 
 ## Trained and tested on MoNuSeg (`stage3_monuseg`)
 
@@ -95,30 +95,30 @@ Mean ± standard deviation (ddof=1) over 14 images. The touching merge rate is p
 | rgb_noise | 0.6005 ± 0.0470 | 0.5237 ± 0.0643 | 0.8090 ± 0.0310 | 0.7302 ± 0.0658 | 0.1464 |
 | stardist | 0.6209 ± 0.0343 | 0.6126 ± 0.0419 | 0.7854 ± 0.0252 | 0.6941 ± 0.0612 | 0.1334 |
 
-| kind | metric | comparison | mean difference | 95% interval | positive | p | p (Holm) | p (Holm, all) |
-|---|---|---|---|---|---|---|---|---|
-| primary | aji | rgb_hess - rgb | +0.0072 | [+0.0026, +0.0118] | 11/14 | 0.0107 | 0.0107 | 0.0322 |
-| primary | aji | rgb_hess - rgb_noise | +0.0111 | [+0.0041, +0.0206] | 13/14 | 0.0009 | 0.0017 | 0.0051 |
-| exploratory | pq | rgb_hess - rgb | +0.0142 | [+0.0072, +0.0209] | 12/14 | 0.0040 |  |  |
-| exploratory | dice | rgb_hess - rgb | +0.0022 | [-0.0010, +0.0054] | 9/14 | 0.2958 |  |  |
-| exploratory | boundary_f1 | rgb_hess - rgb | -0.0009 | [-0.0095, +0.0087] | 6/14 | 0.8552 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - rgb | +0.0178 | [+0.0091, +0.0275] | 12/14 | 0.0058 |  |  |
-| exploratory | pq | rgb_hess - rgb_noise | +0.0136 | [+0.0055, +0.0236] | 10/14 | 0.0107 |  |  |
-| exploratory | dice | rgb_hess - rgb_noise | +0.0067 | [+0.0011, +0.0141] | 10/14 | 0.0580 |  |  |
-| exploratory | boundary_f1 | rgb_hess - rgb_noise | +0.0056 | [-0.0027, +0.0163] | 7/14 | 0.5830 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - rgb_noise | +0.0003 | [-0.0098, +0.0130] | 4/14 | 0.5076 |  |  |
-| exploratory | aji | rgb_noise - rgb | -0.0039 | [-0.0136, +0.0038] | 7/14 | 0.7148 |  |  |
-| exploratory | pq | rgb_noise - rgb | +0.0007 | [-0.0086, +0.0079] | 9/14 | 0.3575 |  |  |
-| exploratory | dice | rgb_noise - rgb | -0.0045 | [-0.0114, +0.0005] | 5/14 | 0.1937 |  |  |
-| exploratory | boundary_f1 | rgb_noise - rgb | -0.0065 | [-0.0192, +0.0026] | 7/14 | 0.5016 |  |  |
-| exploratory | touching_merge_rate | rgb_noise - rgb | +0.0175 | [+0.0071, +0.0282] | 10/14 | 0.0150 |  |  |
-| exploratory | aji | rgb - stardist | -0.0166 | [-0.0274, -0.0054] | 3/14 | 0.0166 |  |  |
-| exploratory | pq | rgb - stardist | -0.0896 | [-0.1061, -0.0729] | 0/14 | 0.0001 |  |  |
-| exploratory | dice | rgb - stardist | +0.0281 | [+0.0224, +0.0340] | 14/14 | 0.0001 |  |  |
-| exploratory | boundary_f1 | rgb - stardist | +0.0427 | [+0.0287, +0.0563] | 13/14 | 0.0002 |  |  |
-| exploratory | touching_merge_rate | rgb - stardist | +0.0048 | [-0.0223, +0.0318] | 7/14 | 0.5303 |  |  |
-| exploratory | aji | rgb_hess - stardist | -0.0094 | [-0.0195, +0.0008] | 4/14 | 0.1726 |  |  |
-| exploratory | pq | rgb_hess - stardist | -0.0754 | [-0.0898, -0.0604] | 0/14 | 0.0001 |  |  |
-| exploratory | dice | rgb_hess - stardist | +0.0303 | [+0.0245, +0.0363] | 14/14 | 0.0001 |  |  |
-| exploratory | boundary_f1 | rgb_hess - stardist | +0.0418 | [+0.0297, +0.0533] | 13/14 | 0.0002 |  |  |
-| exploratory | touching_merge_rate | rgb_hess - stardist | +0.0226 | [-0.0059, +0.0500] | 10/14 | 0.0869 |  |  |
+| kind | metric | comparison | mean difference | 95% interval | 95% interval, units and runs | positive | p | p (Holm) | p (Holm, all) |
+|---|---|---|---|---|---|---|---|---|---|
+| primary | aji | rgb_hess - rgb | +0.0072 | [+0.0026, +0.0118] | [-0.0029, +0.0163] | 11/14 | 0.0107 | 0.0107 | 0.0322 |
+| primary | aji | rgb_hess - rgb_noise | +0.0111 | [+0.0041, +0.0206] | [-0.0002, +0.0256] | 13/14 | 0.0009 | 0.0017 | 0.0051 |
+| exploratory | pq | rgb_hess - rgb | +0.0142 | [+0.0072, +0.0209] | [+0.0038, +0.0242] | 12/14 | 0.0040 |  |  |
+| exploratory | dice | rgb_hess - rgb | +0.0022 | [-0.0010, +0.0054] | [-0.0044, +0.0083] | 9/14 | 0.2958 |  |  |
+| exploratory | boundary_f1 | rgb_hess - rgb | -0.0009 | [-0.0095, +0.0087] | [-0.0167, +0.0119] | 6/14 | 0.8552 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - rgb | +0.0178 | [+0.0091, +0.0275] | [-0.0092, +0.0471] | 12/14 | 0.0058 |  |  |
+| exploratory | pq | rgb_hess - rgb_noise | +0.0136 | [+0.0055, +0.0236] | [+0.0024, +0.0281] | 10/14 | 0.0107 |  |  |
+| exploratory | dice | rgb_hess - rgb_noise | +0.0067 | [+0.0011, +0.0141] | [-0.0010, +0.0175] | 10/14 | 0.0580 |  |  |
+| exploratory | boundary_f1 | rgb_hess - rgb_noise | +0.0056 | [-0.0027, +0.0163] | [-0.0087, +0.0224] | 7/14 | 0.5830 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - rgb_noise | +0.0003 | [-0.0098, +0.0130] | [-0.0271, +0.0279] | 4/14 | 0.5076 |  |  |
+| exploratory | aji | rgb_noise - rgb | -0.0039 | [-0.0136, +0.0038] | [-0.0169, +0.0067] | 7/14 | 0.7148 |  |  |
+| exploratory | pq | rgb_noise - rgb | +0.0007 | [-0.0086, +0.0079] | [-0.0135, +0.0126] | 9/14 | 0.3575 |  |  |
+| exploratory | dice | rgb_noise - rgb | -0.0045 | [-0.0114, +0.0005] | [-0.0134, +0.0016] | 5/14 | 0.1937 |  |  |
+| exploratory | boundary_f1 | rgb_noise - rgb | -0.0065 | [-0.0192, +0.0026] | [-0.0218, +0.0036] | 7/14 | 0.5016 |  |  |
+| exploratory | touching_merge_rate | rgb_noise - rgb | +0.0175 | [+0.0071, +0.0282] | [-0.0060, +0.0391] | 10/14 | 0.0150 |  |  |
+| exploratory | aji | rgb - stardist | -0.0166 | [-0.0274, -0.0054] | [-0.0289, -0.0042] | 3/14 | 0.0166 |  |  |
+| exploratory | pq | rgb - stardist | -0.0896 | [-0.1061, -0.0729] | [-0.1095, -0.0699] | 0/14 | 0.0001 |  |  |
+| exploratory | dice | rgb - stardist | +0.0281 | [+0.0224, +0.0340] | [+0.0217, +0.0345] | 14/14 | 0.0001 |  |  |
+| exploratory | boundary_f1 | rgb - stardist | +0.0427 | [+0.0287, +0.0563] | [+0.0259, +0.0601] | 13/14 | 0.0002 |  |  |
+| exploratory | touching_merge_rate | rgb - stardist | +0.0048 | [-0.0223, +0.0318] | [-0.0288, +0.0405] | 7/14 | 0.5303 |  |  |
+| exploratory | aji | rgb_hess - stardist | -0.0094 | [-0.0195, +0.0008] | [-0.0223, +0.0032] | 4/14 | 0.1726 |  |  |
+| exploratory | pq | rgb_hess - stardist | -0.0754 | [-0.0898, -0.0604] | [-0.0926, -0.0578] | 0/14 | 0.0001 |  |  |
+| exploratory | dice | rgb_hess - stardist | +0.0303 | [+0.0245, +0.0363] | [+0.0227, +0.0385] | 14/14 | 0.0001 |  |  |
+| exploratory | boundary_f1 | rgb_hess - stardist | +0.0418 | [+0.0297, +0.0533] | [+0.0236, +0.0609] | 13/14 | 0.0002 |  |  |
+| exploratory | touching_merge_rate | rgb_hess - stardist | +0.0226 | [-0.0059, +0.0500] | [-0.0147, +0.0616] | 10/14 | 0.0869 |  |  |

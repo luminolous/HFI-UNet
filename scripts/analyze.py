@@ -5,7 +5,8 @@ Reads results/<scenario>/per_image_metrics.csv and writes to results/analysis/:
     means.csv        mean and standard deviation (ddof=1) over the units, and
                      the touching merge rate pooled over all pairs
     comparisons.csv  paired comparisons: mean difference, 95% bootstrap
-                     interval, Wilcoxon signed-rank p value, Holm correction
+                     interval, Wilcoxon signed-rank p value, Holm correction,
+                     and a second interval that also resamples training runs
     tables.md        the same as Markdown
 
 The unit is the organ on CryoNuSeg (n = 10: mean over seeds and the 3 images)
@@ -19,6 +20,11 @@ corrects over the primary comparisons of all experiments together, as a
 stricter check that the protocol does not ask for. All other comparisons are
 exploratory; their p values are not corrected.
 
+Stage 3c repeats Stage 3b with new seeds and was added after the results of
+Stages 2 to 4 were known. Its two comparisons on AJI are "confirmatory": they
+have a second test over the run means (Welch) and a verdict by the wording rule
+of the protocol, and they stay out of p_holm_all.
+
 StarDist is added to the experiment on the same images and folds. All its
 comparisons are exploratory.
 
@@ -27,6 +33,7 @@ The script refuses to run if any run or image is missing.
 Usage:
     python scripts/analyze.py
     python scripts/analyze.py --without-stardist    # before Stage 4 is done
+    python scripts/analyze.py --without-stage3c     # before Stage 3c is done
 """
 
 import argparse
@@ -38,7 +45,7 @@ from pathlib import Path
 from typing import Dict, List, Sequence, Set, Tuple
 
 import numpy as np
-from scipy.stats import wilcoxon
+from scipy.stats import rankdata, ttest_ind, wilcoxon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -59,6 +66,7 @@ EXPLORATORY = (("rgb_noise", "rgb"), ("rgb_ch2", "rgb"), ("rgb_hess_db", "rgb_he
                ("rgb_hess_db", "rgb"), ("rgb", "stardist"), ("rgb_hess", "stardist"))
 N_RESAMPLES = 10_000
 BOOTSTRAP_SEED = 0
+ALPHA = 0.05  # of the wording rule for Stage 3c
 
 Key = Tuple[str, str, str, str]  # variant, fold, seed, image
 
@@ -79,6 +87,13 @@ class Experiment:
         """Return the per-image table."""
         return Path("results") / self.name / "per_image_metrics.csv"
 
+    def run_columns(self) -> Tuple[str, ...]:
+        """Return the columns that identify a training run of a variant.
+
+        On a transfer test every checkpoint (fold and seed) covers all units.
+        Otherwise a seed covers all units, over the folds together.
+        """
+        return ("fold", "seed") if self.test_dataset else ("seed",)
 
 
 def stardist_experiment(experiment: Experiment) -> Experiment:
@@ -97,6 +112,8 @@ EXPERIMENTS = (
                "configs/revision/stage3_monuseg.yaml", "image",
                stardist="stage4_stardist_monuseg"),
 )
+STAGE3C = Experiment("stage3c_monuseg_seeds", "Trained and tested on MoNuSeg, 15 new seeds",
+                     "configs/revision/stage3c_monuseg_seeds.yaml", "image")
 
 
 # ---------------------------------------------------------------------------
@@ -154,6 +171,25 @@ def unit_values(rows: Sequence[dict], unit: str) -> Dict[str, Dict[str, Dict[str
     return values
 
 
+def run_values(
+    rows: Sequence[dict], unit: str, run_columns: Sequence[str]
+) -> Dict[str, Dict[str, np.ndarray]]:
+    """Return {variant: {metric: array of shape (runs, units)}}, both sorted.
+
+    The mean over the runs equals unit_values(), also for the touching merge
+    rate, because every run sees the same touching pairs.
+    """
+    by_run = defaultdict(list)
+    for row in rows:
+        by_run[tuple(row[column] for column in run_columns)].append(row)
+    tables = defaultdict(lambda: defaultdict(list))
+    for _, group in sorted(by_run.items()):
+        for variant, metrics in unit_values(group, unit).items():
+            for metric, by_unit in metrics.items():
+                tables[variant][metric].append([by_unit[name] for name in sorted(by_unit)])
+    return {v: {m: np.array(t) for m, t in metrics.items()} for v, metrics in tables.items()}
+
+
 # ---------------------------------------------------------------------------
 # Statistics
 # ---------------------------------------------------------------------------
@@ -165,6 +201,31 @@ def bootstrap_interval(
     rng = np.random.default_rng(seed)
     picks = rng.integers(0, len(differences), size=(n_resamples, len(differences)))
     low, high = np.percentile(differences[picks].mean(axis=1), [2.5, 97.5])
+    return float(low), float(high)
+
+
+def units_and_runs_interval(
+    a: np.ndarray, b: np.ndarray, paired_runs: bool,
+    n_resamples: int = N_RESAMPLES, seed: int = BOOTSTRAP_SEED,
+) -> Tuple[float, float]:
+    """Return the 95% percentile interval of mean(a - b) over units and runs.
+
+    Args:
+        a: Values of shape (runs, units).
+        b: Values of shape (runs, units), with the same units in the same order.
+        paired_runs: Resample the runs of a and b in pairs, not independently.
+        n_resamples: Number of resamples.
+        seed: Seed of the resampling.
+    """
+    if a.shape[1] != b.shape[1] or (paired_runs and len(a) != len(b)):
+        raise ValueError(f"Shapes {a.shape} and {b.shape} do not match.")
+    rng = np.random.default_rng(seed)
+    units = rng.integers(0, a.shape[1], size=(n_resamples, a.shape[1]))
+    runs_a = rng.integers(0, len(a), size=(n_resamples, len(a)))
+    runs_b = runs_a if paired_runs else rng.integers(0, len(b), size=(n_resamples, len(b)))
+    differences = a[runs_a].mean(axis=1) - b[runs_b].mean(axis=1)  # (resamples, units)
+    means = np.take_along_axis(differences, units, axis=1).mean(axis=1)
+    low, high = np.percentile(means, [2.5, 97.5])
     return float(low), float(high)
 
 
@@ -194,10 +255,13 @@ def compare(a: Dict[str, float], b: Dict[str, float]) -> dict:
     }
 
 
-def compare_all(values: dict, experiment: str) -> List[dict]:
-    """Run all comparisons of one experiment, primary ones first."""
+def compare_all(values: dict, experiment: str, kind: str = "primary") -> List[dict]:
+    """Run all comparisons of one experiment, those of PRIMARY on AJI first.
+
+    kind is the label of these: "primary", or "confirmatory" for Stage 3c.
+    """
     primary = [
-        {"experiment": experiment, "kind": "primary", "metric": "aji", "a": a, "b": b,
+        {"experiment": experiment, "kind": kind, "metric": "aji", "a": a, "b": b,
          **compare(values[a]["aji"], values[b]["aji"])}
         for a, b in PRIMARY
     ]
@@ -212,6 +276,54 @@ def compare_all(values: dict, experiment: str) -> List[dict]:
         if a in values and b in values and not ((a, b) in PRIMARY and metric == "aji")
     ]
     return primary + exploratory
+
+
+def add_run_intervals(comparisons: List[dict], tables: dict, paired_runs: bool) -> None:
+    """Add the interval over units and runs to the rows of one experiment in place."""
+    for row in comparisons:
+        a, b = (tables[row[side]][row["metric"]] for side in ("a", "b"))
+        row["ci_runs_low"], row["ci_runs_high"] = units_and_runs_interval(a, b, paired_runs)
+
+
+def verdict(p_images: float, p_runs: float, same_sign: bool) -> str:
+    """Apply the wording rule of Stage 3c to two Holm-corrected p values."""
+    significant = (p_images < ALPHA) + (p_runs < ALPHA)
+    if significant == 2 and not same_sign:
+        raise ValueError("Both tests are significant with opposite signs: "
+                         "the protocol has no wording for this case.")
+    return ("not supported", "suggestive", "supported")[significant]
+
+
+def signed_rank_direction(differences: np.ndarray) -> float:
+    """Return the sign of the Wilcoxon statistic: positive minus negative ranks."""
+    nonzero = differences[differences != 0]
+    return float(np.sign((np.sign(nonzero) * rankdata(np.abs(nonzero))).sum()))
+
+
+def add_run_tests(comparisons: List[dict], tables: dict) -> None:
+    """Fill the Welch test over runs and the verdict in place.
+
+    Only confirmatory rows get values; the others get None.
+    """
+    for row in comparisons:
+        row.update(p_welch=None, p_welch_holm=None, verdict=None)
+    rows = [row for row in comparisons if row["kind"] == "confirmatory"]
+    pairs = [[tables[row[side]][row["metric"]] for side in ("a", "b")] for row in rows]
+    tests = [ttest_ind(a.mean(axis=1), b.mean(axis=1), equal_var=False) for a, b in pairs]
+    corrected = holm([float(test.pvalue) for test in tests])
+    for row, (a, b), test, p in zip(rows, pairs, tests, corrected):
+        direction = signed_rank_direction(a.mean(axis=0) - b.mean(axis=0))
+        row["p_welch"], row["p_welch_holm"] = float(test.pvalue), p
+        row["verdict"] = verdict(row["p_holm"], p, direction == np.sign(test.statistic))
+
+
+def analyze_experiment(experiment: Experiment, rows: Sequence[dict], kind: str) -> List[dict]:
+    """Return all comparisons of one experiment, with every test and interval."""
+    comparisons = compare_all(unit_values(rows, experiment.unit), experiment.name, kind)
+    tables = run_values(rows, experiment.unit, experiment.run_columns())
+    add_run_intervals(comparisons, tables, paired_runs=bool(experiment.test_dataset))
+    add_run_tests(comparisons, tables)
+    return comparisons
 
 
 def correct_over_experiments(comparisons: List[dict]) -> None:
@@ -257,10 +369,12 @@ def write_csv(rows: List[dict], path: Path) -> None:
         writer.writerows(rows)
 
 
-def markdown_tables(means: List[dict], comparisons: List[dict]) -> str:
+def markdown_tables(
+    means: List[dict], comparisons: List[dict], experiments: Sequence[Experiment] = EXPERIMENTS
+) -> str:
     """Return all tables as Markdown."""
     lines = ["Generated by `scripts/analyze.py`. Do not edit.", ""]
-    for experiment in EXPERIMENTS:
+    for experiment in experiments:
         rows = [m for m in means if m["experiment"] == experiment.name]
         cell = {
             (m["variant"], m["metric"]): f"{m['mean']:.4f} ± {m['std']:.4f}"
@@ -274,8 +388,9 @@ def markdown_tables(means: List[dict], comparisons: List[dict]) -> str:
             "| variant | " + " | ".join(METRICS) + " |", "|---|" + "---|" * len(METRICS),
             *(f"| {v} | " + " | ".join(cell[v, m] for m in METRICS) + " |"
               for v in dict.fromkeys(m["variant"] for m in rows)), "",
-            "| kind | metric | comparison | mean difference | 95% interval | positive | p | p (Holm) | p (Holm, all) |",
-            "|---|---|---|---|---|---|---|---|---|",
+            "| kind | metric | comparison | mean difference | 95% interval | 95% interval, units and runs "
+            "| positive | p | p (Holm) | p (Holm, all) |",
+            "|---|---|---|---|---|---|---|---|---|---|",
         ]
         for c in (c for c in comparisons if c["experiment"] == experiment.name):
             corrected = [
@@ -283,9 +398,20 @@ def markdown_tables(means: List[dict], comparisons: List[dict]) -> str:
             ]
             lines.append(
                 f"| {c['kind']} | {c['metric']} | {c['a']} - {c['b']} | {c['mean_difference']:+.4f} "
-                f"| [{c['ci_low']:+.4f}, {c['ci_high']:+.4f}] | {c['n_positive']}/{c['n']} "
+                f"| [{c['ci_low']:+.4f}, {c['ci_high']:+.4f}] "
+                f"| [{c['ci_runs_low']:+.4f}, {c['ci_runs_high']:+.4f}] | {c['n_positive']}/{c['n']} "
                 f"| {c['p_value']:.4f} | {corrected[0]} | {corrected[1]} |"
             )
+        confirmatory = [c for c in comparisons if c["experiment"] == experiment.name
+                        and c["kind"] == "confirmatory"]
+        if confirmatory:
+            lines += [
+                "", "| metric | comparison | p over images (Holm) | p over runs, Welch "
+                "| p over runs (Holm) | verdict |", "|---|---|---|---|---|---|",
+                *(f"| {c['metric']} | {c['a']} - {c['b']} | {c['p_holm']:.4f} "
+                  f"| {c['p_welch']:.4f} | {c['p_welch_holm']:.4f} | {c['verdict']} |"
+                  for c in confirmatory),
+            ]
         lines.append("")
     return "\n".join(lines)
 
@@ -308,15 +434,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Statistics of the protocol.")
     parser.add_argument("--without-stardist", action="store_true",
                         help="leave out Stage 4, before it is finished")
-    load = load_rows if parser.parse_args().without_stardist else load_with_stardist
+    parser.add_argument("--without-stage3c", action="store_true",
+                        help="leave out Stage 3c, before all its runs are finished")
+    args = parser.parse_args()
+    load = load_rows if args.without_stardist else load_with_stardist
+    experiments = EXPERIMENTS if args.without_stage3c else (*EXPERIMENTS, STAGE3C)
     # Load everything first: nothing is written if any experiment is incomplete.
-    rows = {e.name: load(e) for e in EXPERIMENTS}
-    loaded = {e.name: unit_values(rows[e.name], e.unit) for e in EXPERIMENTS}
+    rows = {e.name: load(e) for e in experiments}
+    loaded = {e.name: unit_values(rows[e.name], e.unit) for e in experiments}
     means = [
         row for name, values in loaded.items()
         for row in summarize(values, pooled_merge_rates(rows[name]), name)
     ]
-    comparisons = [row for name, values in loaded.items() for row in compare_all(values, name)]
+    comparisons = [
+        row for e in experiments
+        for row in analyze_experiment(
+            e, rows[e.name], "confirmatory" if e is STAGE3C else "primary")
+    ]
     correct_over_experiments(comparisons)
     units = [
         {"experiment": name, "variant": variant, "metric": metric, "unit": unit, "value": value}
@@ -329,10 +463,10 @@ def main() -> int:
     write_csv(units, OUTPUT_DIR / "units.csv")
     write_csv(means, OUTPUT_DIR / "means.csv")
     write_csv(comparisons, OUTPUT_DIR / "comparisons.csv")
-    text = markdown_tables(means, comparisons)
+    text = markdown_tables(means, comparisons, experiments)
     (OUTPUT_DIR / "tables.md").write_text(text, encoding="utf-8", newline="\n")
     for c in comparisons:
-        if c["kind"] == "primary":
+        if c["kind"] != "exploratory":
             logger.info("%s: %s - %s AJI %+.4f [%+.4f, %+.4f], p=%.4f, Holm %.4f",
                         c["experiment"], c["a"], c["b"], c["mean_difference"], c["ci_low"],
                         c["ci_high"], c["p_value"], c["p_holm"])

@@ -4,6 +4,7 @@ from itertools import product
 
 import numpy as np
 import pytest
+from scipy.stats import t as student_t
 
 from scripts import analyze
 
@@ -109,3 +110,132 @@ def test_only_the_two_protocol_comparisons_are_primary():
 @pytest.mark.parametrize("experiment", analyze.EXPERIMENTS, ids=lambda e: e.name)
 def test_expected_runs_of_the_protocol(experiment):
     assert len(analyze.expected_rows(experiment)) == EXPECTED_COUNTS[experiment.name]
+
+
+# ---- interval over units and runs, Stage 3c ----
+
+def stage3c_rows(gain=0.02, noise=0.004, seed=0) -> list:
+    """Synthetic complete table of Stage 3c; rgb_hess gains, rgb_noise equals rgb."""
+    rng = np.random.default_rng(seed)
+    offsets = {}
+    rows = []
+    for variant, _, run, image in sorted(analyze.expected_rows(analyze.STAGE3C)):
+        level = offsets.setdefault(image, rng.normal(0.6, 0.05))
+        shift = offsets.setdefault((variant, run), rng.normal(0, noise))
+        aji = level + shift + (gain if variant == "rgb_hess" else 0) + rng.normal(0, 0.002)
+        rows.append(row(variant=variant, seed=run, image=image, aji=aji))
+    return rows
+
+
+def test_run_values_average_to_unit_values():
+    rows = [row(seed=s, image=i, aji=a, pairs=p, merged=m) for s, i, a, p, m in (
+        ("1", "i1", 0.1, 4, 1), ("1", "i2", 0.2, 6, 2), ("2", "i1", 0.3, 4, 3), ("2", "i2", 0.8, 6, 0))]
+    table = analyze.run_values(rows, "image", ("seed",))["rgb"]
+    assert table["aji"] == pytest.approx(np.array([[0.1, 0.2], [0.3, 0.8]]))
+    for unit in ("image", "organ"):
+        units = analyze.unit_values(rows, unit)["rgb"]
+        for metric, values in analyze.run_values(rows, unit, ("seed",))["rgb"].items():
+            assert values.mean(axis=0) == pytest.approx([units[metric][u] for u in sorted(units[metric])])
+
+
+def test_run_columns_of_each_experiment():
+    runs = {e.name: e.run_columns() for e in (*analyze.EXPERIMENTS, analyze.STAGE3C)}
+    assert runs == {"stage2_full": ("seed",), "stage3a_transfer": ("fold", "seed"),
+                    "stage3_monuseg": ("seed",), "stage3c_monuseg_seeds": ("seed",)}
+
+
+def test_interval_over_units_and_runs():
+    rng = np.random.default_rng(3)
+    runs = rng.normal(0, 0.02, (6, 1))
+    b = np.tile(rng.normal(0.5, 0.05, 8), (6, 1)) + runs
+    a = b + 0.01
+    interval = analyze.units_and_runs_interval(a, b, paired_runs=True)
+    assert interval == pytest.approx((0.01, 0.01))  # shared run effects cancel
+    low, high = analyze.units_and_runs_interval(a, b, paired_runs=False)
+    assert (low, high) == analyze.units_and_runs_interval(a, b, paired_runs=False)
+    assert low < 0 < 0.01 < high                    # here they do not
+    # With equal runs only the units vary, as in the interval over units.
+    c = np.tile(rng.normal(0.01, 0.01, 8), (6, 1))
+    assert analyze.units_and_runs_interval(c, 0 * c, False) == pytest.approx(
+        analyze.bootstrap_interval(c[0]), abs=1e-3)
+    with pytest.raises(ValueError, match="do not match"):
+        analyze.units_and_runs_interval(a[:3], b, paired_runs=True)
+
+
+@pytest.mark.parametrize("p_images, p_runs, expected", [
+    (0.01, 0.01, "supported"), (0.01, 0.05, "suggestive"),
+    (0.05, 0.01, "suggestive"), (0.05, 0.05, "not supported"),
+])
+def test_wording_rule(p_images, p_runs, expected):
+    assert analyze.verdict(p_images, p_runs, same_sign=True) == expected
+
+
+def test_wording_rule_with_opposite_signs():
+    assert analyze.verdict(0.01, 0.5, same_sign=False) == "suggestive"
+    with pytest.raises(ValueError, match="opposite signs"):
+        analyze.verdict(0.01, 0.01, same_sign=False)
+    # One large loss turns the mean, but not the ranks.
+    assert analyze.signed_rank_direction(np.array([0.01, 0.02, 0.03, 0.04, -0.5, 0.0])) == 1
+
+
+@pytest.mark.parametrize("gain", [0.02, -0.02])
+def test_stage3c_on_a_synthetic_table(gain):
+    rows = stage3c_rows(gain)
+    analyze.check_complete(rows, analyze.expected_rows(analyze.STAGE3C), "stage3c")
+    result = analyze.analyze_experiment(analyze.STAGE3C, rows, "confirmatory")
+    confirmatory = [r for r in result if r["kind"] == "confirmatory"]
+    assert [(r["a"], r["b"], r["metric"]) for r in confirmatory] == [
+        ("rgb_hess", "rgb", "aji"), ("rgb_hess", "rgb_noise", "aji")]
+    assert [r["verdict"] for r in confirmatory] == ["supported"] * 2
+    assert all(np.sign(r["mean_difference"]) == np.sign(gain) and r["n"] == 14 for r in confirmatory)
+
+    # Welch written out: 15 run means per variant.
+    means = {v: np.array([np.mean([float(r["aji"]) for r in rows
+                                   if r["variant"] == v and r["seed"] == str(s)])
+                          for s in range(1, 16)]) for v in ("rgb", "rgb_hess")}
+    a, b = means["rgb_hess"], means["rgb"]
+    va, vb = a.var(ddof=1) / 15, b.var(ddof=1) / 15
+    t = (a.mean() - b.mean()) / np.sqrt(va + vb)
+    df = (va + vb) ** 2 / ((va**2 + vb**2) / 14)
+    assert confirmatory[0]["p_welch"] == pytest.approx(2 * student_t.sf(abs(t), df))
+    p_values = [r["p_welch"] for r in confirmatory]
+    assert [r["p_welch_holm"] for r in confirmatory] == analyze.holm(p_values)
+
+    # Outside the correction over the primary comparisons.
+    analyze.correct_over_experiments(result)
+    assert all(r["p_holm_all"] is None for r in result)
+    assert all(r["verdict"] is None for r in result if r["kind"] == "exploratory")
+
+    values = analyze.unit_values(rows, "image")
+    table = analyze.markdown_tables(
+        analyze.summarize(values, analyze.pooled_merge_rates(rows), analyze.STAGE3C.name),
+        result, (analyze.STAGE3C,))
+    assert table.count("| supported |") == 2
+
+
+def test_stage3c_without_a_gain_is_not_supported():
+    """All variants are copies of rgb with a little noise."""
+    base = [r for r in stage3c_rows() if r["variant"] == "rgb"]
+    rng = np.random.default_rng(5)
+    rows = [{**r, "variant": v, "aji": str(float(r["aji"]) + rng.normal(0, 0.001))}
+            for v in ("rgb", "rgb_hess", "rgb_noise") for r in base]
+    result = analyze.analyze_experiment(analyze.STAGE3C, rows, "confirmatory")
+    assert all(r["p_welch_holm"] > 0.05 for r in result if r["kind"] == "confirmatory")
+    assert "supported" not in {r["verdict"] for r in result}
+
+
+def test_stage3c_can_be_left_out_and_is_required_otherwise(tmp_path, monkeypatch):
+    monkeypatch.setattr(analyze, "OUTPUT_DIR", tmp_path / "analysis")
+    monkeypatch.setattr(analyze, "EXPERIMENTS", ())
+    names = []
+    monkeypatch.setattr(analyze, "load_with_stardist",
+                        lambda e: names.append(e.name) or stage3c_rows())
+    monkeypatch.setattr("sys.argv", ["analyze.py"])
+    assert analyze.main() == 0 and names == ["stage3c_monuseg_seeds"]
+    written = (tmp_path / "analysis" / "comparisons.csv").read_text(encoding="utf-8")
+    assert written.count("confirmatory") == 2
+    names.clear()
+    monkeypatch.setattr("sys.argv", ["analyze.py", "--without-stage3c"])
+    with pytest.raises(IndexError):  # nothing left to write in this test
+        analyze.main()
+    assert names == []

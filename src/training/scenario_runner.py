@@ -94,6 +94,11 @@ class Run:
     seed: int
     eval_split: str
     config: dict  # per-variant config, before fold and seed are filled in
+    hide_test_metrics: bool = False  # keep test metrics out of the log
+
+    def logs_metrics(self) -> bool:
+        """Return whether the metrics of the evaluation split may be logged."""
+        return not (self.hide_test_metrics and self.eval_split == "test")
 
     def folder(self, output_root: str) -> str:
         """Return the folder of this run."""
@@ -121,8 +126,9 @@ def list_runs(scenario_config: dict) -> List[Run]:
     for what, values in (("variant names", names), ("folds", folds), ("seeds", seeds)):
         if not values or len(set(values)) != len(values):
             raise ValueError(f"Scenario {what} must be present and unique, got {values}")
+    hide = scenario_config["scenario"].get("hide_test_metrics", False)
     return [
-        Run(exp["name"], fold, seed, eval_split, exp["config"])
+        Run(exp["name"], fold, seed, eval_split, exp["config"], hide)
         for exp in scenario_config["experiments"]
         for fold in folds
         for seed in seeds
@@ -279,9 +285,12 @@ def run_one(
     )
     metrics = pool_metrics(rows)
     write_json(metrics, os.path.join(folder, f"{run.eval_split}_metrics.json"))
-    logger.info(
-        "%s: %s", run.eval_split, "  ".join(f"{k}={metrics[k]:.4f}" for k in SUMMARY_METRICS)
-    )
+    if run.logs_metrics():
+        logger.info(
+            "%s: %s", run.eval_split, "  ".join(f"{k}={metrics[k]:.4f}" for k in SUMMARY_METRICS)
+        )
+    else:
+        logger.info("Test metrics saved, not shown (hide_test_metrics)")
 
     on_gpu = trainer.device.type == "cuda"
     info = {
@@ -476,6 +485,9 @@ def aggregate_and_report(runs: List[Run], output_root: str) -> dict:
     write_per_image_csv(per_image, os.path.join(output_root, "per_image_metrics.csv"))
     _write_summary_csv(summary, os.path.join(output_root, "summary.csv"))
 
+    if not runs[0].logs_metrics():
+        logger.info("Summary saved to %s, not shown (hide_test_metrics)", output_root)
+        return summary
     logger.info("SUMMARY on '%s': mean +- std over runs (fold x seed, ddof=1)", runs[0].eval_split)
     logger.info("%-28s%s", "variant", "".join(f"{k:>20}" for k in SUMMARY_METRICS))
     for variant, entry in summary.items():

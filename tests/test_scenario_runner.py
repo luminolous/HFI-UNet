@@ -346,3 +346,48 @@ def test_missing_gpu_raises(monkeypatch):
     model = torch.nn.Conv2d(1, 1, 1)
     with pytest.raises(RuntimeError, match="no GPU"):
         Trainer(model, None, None, None, None, {"training": {"device": "cuda"}})
+
+
+# ---- Stage 3c: new seeds, and test metrics that stay out of the log ----
+
+def test_stage3c_repeats_stage3b_with_new_seeds():
+    """Everything but the seed equals the finished runs of Stage 3b."""
+    scenario = load_stage("stage3c_monuseg_seeds")
+    assert find_tbd(scenario) == []
+    runs = runner.list_runs(scenario)
+    assert len(runs) == 45
+    assert scenario["seeds"] == list(range(1, 16))
+    assert scenario["scenario"]["hide_test_metrics"] is True
+    assert {r.folder(scenario["scenario"]["output_root"]).replace("\\", "/").rsplit("/", 3)[0]
+            for r in runs} == {"outputs/stage3c_monuseg_seeds"}
+
+    def without_seed(resolved: dict) -> dict:
+        resolved = copy.deepcopy(resolved)
+        del resolved["seed"], resolved["config"]["training"]["seed"]
+        return resolved
+
+    stored = REVISION_DIR.parents[1] / "results" / "stage3_monuseg" / "resolved_configs"
+    old = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(stored.glob("*.json"))]
+    assert len(old) == 9 and not {r["seed"] for r in old} & set(scenario["seeds"])
+    by_variant = {r["variant"]: without_seed(r) for r in old}
+    assert [e["name"] for e in scenario["experiments"]] == ["rgb", "rgb_hess", "rgb_noise"]
+    for config in (*old, *(runner.resolve_config(run) for run in runs)):
+        assert without_seed(config) == by_variant[config["variant"]]
+
+
+@pytest.mark.parametrize("eval_split, hide, shown", [
+    ("test", True, False), ("test", False, True), ("val", True, True),
+])
+def test_hidden_test_metrics_are_saved_but_not_logged(
+    tmp_path, monkeypatch, eval_split, hide, shown
+):
+    lines = []
+    monkeypatch.setattr(runner.logger, "info", lambda msg, *args: lines.append(msg % args))
+    scenario = tiny_scenario(tmp_path, eval_split=eval_split)
+    scenario["scenario"]["hide_test_metrics"] = hide
+    summary = runner.run_scenario(scenario)
+    assert any("pq" in line for line in lines) is shown
+    assert any("hide_test_metrics" in line for line in lines) is not shown
+    saved = json.loads(next(tmp_path.rglob(f"{eval_split}_metrics.json")).read_text())
+    assert summary["rgb"]["pq"]["values"] == [saved["pq"]]
+    assert "hide_test_metrics" not in next(tmp_path.rglob("resolved_config.json")).read_text()
