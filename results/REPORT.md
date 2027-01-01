@@ -166,6 +166,16 @@ After the CryoNuSeg test results:
 - Before any MoNuSeg result: MoNuSeg training patches that cover the right and bottom border.
 - After the MoNuSeg results, and before any StarDist loss curve was evaluated: a definition of when the validation loss of StarDist has flattened (`results/stage4_stardist_cryonuseg/budget_check.json`).
 
+After all results of Stages 2 to 4, and because of them:
+
+- 2027-01-01: Stage 3c was added. It was decided after seeing those results, so it is not part of the original plan. The gain of `rgb_hess` in Stage 3b rests on 3 runs per variant, and the interval of its difference to `rgb` includes zero once training runs are resampled as well as images. Stage 3c checks whether the gain holds for new runs. The following was fixed before any run of Stage 3c:
+  - Runs: `rgb`, `rgb_hess` and `rgb_noise` on MoNuSeg with seeds 1 to 15, 45 runs. Everything except the seeds is as in Stage 3b. The number of seeds is not changed afterwards, and no test result is read before all 45 runs are finished.
+  - Comparisons, on AJI+: `rgb_hess` against `rgb`, and `rgb_hess` against `rgb_noise`. The seeds of Stage 3b are not part of the tests.
+  - Test over images: two-sided Wilcoxon signed-rank test on the 14 images, averaged over the 15 seeds, with Holm correction over the two comparisons.
+  - Test over runs: two-sided Welch t-test on the 15 run means per variant, with Holm correction over the two comparisons.
+  - Wording, for each comparison: "supported" if both corrected p values are below 0.05 with the same sign, "suggestive" if only one is, "not supported" if neither is. This replaces the verdict of Stage 3b on that comparison, whatever the outcome. The results of Stage 3b stay in this report.
+- 2027-01-01: a descriptive 95% interval that resamples units and training runs together was added for all experiments.
+
 ## Correction of the first round
 
 The first version of this repository reported that RGB with Hessian channels beats RGB and that the saddle channel reduces merges of touching nuclei. Those results are withdrawn. The main reasons:
